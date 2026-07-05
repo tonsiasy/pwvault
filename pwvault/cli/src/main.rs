@@ -1,3 +1,4 @@
+mod client;
 mod input;
 mod output;
 

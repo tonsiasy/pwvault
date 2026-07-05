@@ -10,11 +10,13 @@ path = "src/main.rs"
 
 [dependencies]
 pwvault-core = { path = "../core" }
+pwvault-protocol = { path = "../protocol" }
 age = "0.10"
 clap = { version = "4", features = ["derive"] }
 rpassword = "7"
 anyhow = "1"
 serde_json = "1"
+tokio = { version = "1", features = ["rt", "net", "io-util", "time", "macros"] }
 
 [dev-dependencies]
 assert_cmd = "2"
