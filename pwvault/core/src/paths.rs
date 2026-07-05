@@ -10,8 +10,8 @@ pub fn default_root() -> Result<PathBuf, Error> {
     }
     #[cfg(target_os = "windows")]
     {
-        let appdata = std::env::var("APPDATA")
-            .map_err(|_| Error::Corrupt("APPDATA not set".into()))?;
+        let appdata =
+            std::env::var("APPDATA").map_err(|_| Error::Corrupt("APPDATA not set".into()))?;
         Ok([&appdata, "pwvault"].iter().collect())
     }
     #[cfg(not(target_os = "windows"))]
@@ -28,7 +28,10 @@ mod tests {
     #[test]
     fn respects_pwvault_home_override() {
         std::env::set_var("PWVAULT_HOME", "/tmp/pwvault-test-root");
-        assert_eq!(default_root().unwrap(), PathBuf::from("/tmp/pwvault-test-root"));
+        assert_eq!(
+            default_root().unwrap(),
+            PathBuf::from("/tmp/pwvault-test-root")
+        );
         std::env::remove_var("PWVAULT_HOME");
     }
 }

@@ -30,7 +30,13 @@ mod tests {
 
     #[test]
     fn error_messages_render() {
-        assert_eq!(Error::InvalidPassword.to_string(), "invalid master password");
-        assert_eq!(Error::EntryNotFound("gmail".into()).to_string(), "entry not found: gmail");
+        assert_eq!(
+            Error::InvalidPassword.to_string(),
+            "invalid master password"
+        );
+        assert_eq!(
+            Error::EntryNotFound("gmail".into()).to_string(),
+            "entry not found: gmail"
+        );
     }
 }

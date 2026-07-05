@@ -91,7 +91,11 @@ pub struct Vault {
 
 impl Vault {
     pub fn new(username: impl Into<String>) -> Self {
-        Self { schema_version: SCHEMA_VERSION, username: username.into(), entries: Vec::new() }
+        Self {
+            schema_version: SCHEMA_VERSION,
+            username: username.into(),
+            entries: Vec::new(),
+        }
     }
 
     /// Serialize to JSON bytes (the plaintext that gets age-encrypted).
@@ -101,7 +105,8 @@ impl Vault {
 
     /// Deserialize from JSON bytes, rejecting unknown future schema versions.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
-        let vault: Vault = serde_json::from_slice(bytes).map_err(|e| Error::Corrupt(e.to_string()))?;
+        let vault: Vault =
+            serde_json::from_slice(bytes).map_err(|e| Error::Corrupt(e.to_string()))?;
         if vault.schema_version > SCHEMA_VERSION {
             return Err(Error::UnsupportedSchemaVersion(vault.schema_version));
         }
@@ -152,7 +157,10 @@ mod tests {
     #[test]
     fn future_schema_version_is_rejected() {
         let json = br#"{"schema_version":999,"username":"x","entries":[]}"#;
-        assert!(matches!(Vault::from_json(json), Err(Error::UnsupportedSchemaVersion(999))));
+        assert!(matches!(
+            Vault::from_json(json),
+            Err(Error::UnsupportedSchemaVersion(999))
+        ));
     }
 
     #[test]
@@ -169,7 +177,10 @@ mod tests {
     fn duplicate_name_rejected() {
         let mut v = Vault::new("u");
         v.add(Entry::new("bank", Category::Bank)).unwrap();
-        assert!(matches!(v.add(Entry::new("bank", Category::Bank)), Err(Error::EntryExists(_))));
+        assert!(matches!(
+            v.add(Entry::new("bank", Category::Bank)),
+            Err(Error::EntryExists(_))
+        ));
     }
 
     #[test]
