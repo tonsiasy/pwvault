@@ -3,5 +3,6 @@ pub mod crypto;
 pub mod error;
 pub mod model;
 pub mod paths;
+pub mod totp;
 pub mod vault;
 pub use error::Error;
