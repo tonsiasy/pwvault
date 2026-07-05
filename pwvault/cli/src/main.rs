@@ -163,7 +163,99 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             Ok(())
         }
-        // Remaining arms are implemented in later tasks.
-        _ => anyhow::bail!("not implemented yet"),
+        Command::List { json } => {
+            let user = require_user(&cli.user)?;
+            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
+            let unlocked = store()?.unlock(&user, &pass)?;
+            let names = unlocked.vault.names();
+            if json {
+                println!("{}", serde_json::to_string(&names)?);
+            } else {
+                for n in names {
+                    println!("{n}");
+                }
+            }
+            Ok(())
+        }
+        Command::Add { name } => {
+            let user = require_user(&cli.user)?;
+            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
+            let store = store()?;
+            let mut unlocked = store.unlock(&user, &pass)?;
+            let mut entry =
+                pwvault_core::model::Entry::new(&name, pwvault_core::model::Category::Login);
+            // Minimal SP1 UX: read username/password from stdin lines after the master password.
+            entry.username = Some(prompt_line("Username: ")?);
+            entry.password = Some(prompt_line("Password: ")?);
+            unlocked.vault.add(entry)?;
+            store.save(&user, &unlocked)?;
+            println!("added '{name}'");
+            Ok(())
+        }
+        Command::Get {
+            name,
+            field,
+            totp,
+            show,
+            json,
+        } => {
+            let user = require_user(&cli.user)?;
+            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
+            let unlocked = store()?.unlock(&user, &pass)?;
+            let entry = unlocked
+                .vault
+                .get(&name)
+                .ok_or_else(|| anyhow::anyhow!("entry not found: {name}"))?;
+            if totp {
+                let secret = entry
+                    .totp_secret
+                    .as_deref()
+                    .ok_or_else(|| anyhow::anyhow!("entry has no TOTP secret"))?;
+                println!("{}", pwvault_core::totp::current_code(secret)?);
+            } else if let Some(f) = field {
+                let value = match f.as_str() {
+                    "username" => entry.username.clone().unwrap_or_default(),
+                    "password" => entry.password.clone().unwrap_or_default(),
+                    other => entry
+                        .fields
+                        .iter()
+                        .find(|x| x.label == other)
+                        .map(|x| x.value.clone())
+                        .ok_or_else(|| anyhow::anyhow!("no such field: {other}"))?,
+                };
+                println!("{value}");
+            } else if json {
+                println!("{}", serde_json::to_string(entry)?);
+            } else {
+                println!("name:     {}", entry.name);
+                println!("category: {:?}", entry.category);
+                if let Some(u) = &entry.username {
+                    println!("username: {u}");
+                }
+                if let Some(p) = &entry.password {
+                    println!("password: {}", output::mask(p, show));
+                }
+            }
+            Ok(())
+        }
+        Command::Rm { name } => {
+            let user = require_user(&cli.user)?;
+            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
+            let store = store()?;
+            let mut unlocked = store.unlock(&user, &pass)?;
+            unlocked.vault.remove(&name)?;
+            store.save(&user, &unlocked)?;
+            println!("removed '{name}'");
+            Ok(())
+        }
     }
+}
+
+fn prompt_line(prompt: &str) -> anyhow::Result<String> {
+    use std::io::Write;
+    print!("{prompt}");
+    std::io::stdout().flush()?;
+    let mut s = String::new();
+    std::io::stdin().read_line(&mut s)?;
+    Ok(s.trim_end_matches(['\n', '\r']).to_string())
 }
