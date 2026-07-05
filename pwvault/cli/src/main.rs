@@ -81,6 +81,15 @@ fn main() {
     }
 }
 
+fn store() -> anyhow::Result<pwvault_core::vault::VaultStore> {
+    Ok(pwvault_core::vault::VaultStore::open_default()?)
+}
+
+fn require_user(user: &Option<String>) -> anyhow::Result<String> {
+    user.clone()
+        .ok_or_else(|| anyhow::anyhow!("--user is required for this command"))
+}
+
 fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
         Command::Gen(args) => {
@@ -91,6 +100,24 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 symbols: args.symbols,
             };
             println!("{}", pwvault_core::password::generate(&opts));
+            Ok(())
+        }
+        Command::Users => {
+            for u in store()?.list_users()? {
+                println!("{u}");
+            }
+            Ok(())
+        }
+        Command::Init { recovery } => {
+            let user = require_user(&cli.user)?;
+            let pass = input::master_password(cli.password_stdin, "New master password: ")?;
+            let recovery_secret = store()?.init(&user, &pass, recovery)?;
+            println!("created vault for '{user}'");
+            if let Some(secret) = recovery_secret {
+                use age::secrecy::ExposeSecret;
+                println!("\nRECOVERY KEY (store this offline — shown once):");
+                println!("{}", secret.expose_secret());
+            }
             Ok(())
         }
         // Remaining arms are implemented in later tasks.
