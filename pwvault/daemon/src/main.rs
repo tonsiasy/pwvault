@@ -1,3 +1,5 @@
+mod session;
+
 fn main() {
     eprintln!(
         "pwvaultd (socket: {})",
