@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::str::FromStr;
 
 use age::secrecy::{ExposeSecret, SecretString};
+use zeroize::Zeroizing;
 
 use crate::error::Error;
 
@@ -34,7 +35,9 @@ pub fn encrypt_identity(id: &Identity, passphrase: &SecretString) -> Result<Vec<
     let secret = id.0.to_string(); // SecretString "AGE-SECRET-KEY-1..."
     let encryptor = age::Encryptor::with_user_passphrase(passphrase.clone());
     let mut out = Vec::new();
-    let mut writer = encryptor.wrap_output(&mut out).map_err(|e| Error::Age(e.to_string()))?;
+    let mut writer = encryptor
+        .wrap_output(&mut out)
+        .map_err(|e| Error::Age(e.to_string()))?;
     writer
         .write_all(secret.expose_secret().as_bytes())
         .map_err(|e| Error::Age(e.to_string()))?;
@@ -47,11 +50,21 @@ pub fn decrypt_identity(bytes: &[u8], passphrase: &SecretString) -> Result<Ident
     let decryptor = age::Decryptor::new(bytes).map_err(|e| Error::Age(e.to_string()))?;
     let d = match decryptor {
         age::Decryptor::Passphrase(d) => d,
-        _ => return Err(Error::Corrupt("expected passphrase-encrypted identity".into())),
+        _ => {
+            return Err(Error::Corrupt(
+                "expected passphrase-encrypted identity".into(),
+            ))
+        }
     };
-    let mut reader = d.decrypt(passphrase, None).map_err(|_| Error::InvalidPassword)?;
-    let mut s = String::new();
-    reader.read_to_string(&mut s).map_err(|e| Error::Age(e.to_string()))?;
+    let mut reader = d
+        .decrypt(passphrase, None)
+        .map_err(|_| Error::InvalidPassword)?;
+    // Hold the decrypted AGE-SECRET-KEY in a zeroizing buffer so it is wiped on drop
+    // (success or error path), mirroring the SecretString used in `encrypt_identity`.
+    let mut s = Zeroizing::new(String::new());
+    reader
+        .read_to_string(&mut s)
+        .map_err(|e| Error::Age(e.to_string()))?;
     Identity::from_secret_str(s.trim())
 }
 
@@ -66,12 +79,16 @@ pub fn encrypt_to_recipients(
         .map(|r| Box::new(r) as Box<dyn age::Recipient + Send>)
         .collect();
 
-    let encryptor = age::Encryptor::with_recipients(boxed)
-        .ok_or_else(|| Error::Age("no recipients".into()))?;
+    let encryptor =
+        age::Encryptor::with_recipients(boxed).ok_or_else(|| Error::Age("no recipients".into()))?;
 
     let mut out = Vec::new();
-    let mut writer = encryptor.wrap_output(&mut out).map_err(|e| Error::Age(e.to_string()))?;
-    writer.write_all(plaintext).map_err(|e| Error::Age(e.to_string()))?;
+    let mut writer = encryptor
+        .wrap_output(&mut out)
+        .map_err(|e| Error::Age(e.to_string()))?;
+    writer
+        .write_all(plaintext)
+        .map_err(|e| Error::Age(e.to_string()))?;
     writer.finish().map_err(|e| Error::Age(e.to_string()))?;
     Ok(out)
 }
@@ -87,13 +104,16 @@ pub fn decrypt_with_identity(bytes: &[u8], id: &Identity) -> Result<Vec<u8>, Err
         .decrypt(std::iter::once(&id.0 as &dyn age::Identity))
         .map_err(|_| Error::InvalidPassword)?;
     let mut out = Vec::new();
-    reader.read_to_end(&mut out).map_err(|e| Error::Age(e.to_string()))?;
+    reader
+        .read_to_end(&mut out)
+        .map_err(|e| Error::Age(e.to_string()))?;
     Ok(out)
 }
 
 /// Parse a recipient public string (`age1...`).
 pub fn parse_recipient(s: &str) -> Result<age::x25519::Recipient, Error> {
-    age::x25519::Recipient::from_str(s.trim()).map_err(|e| Error::Corrupt(format!("bad recipient: {e}")))
+    age::x25519::Recipient::from_str(s.trim())
+        .map_err(|e| Error::Corrupt(format!("bad recipient: {e}")))
 }
 
 #[cfg(test)]
@@ -117,7 +137,10 @@ mod tests {
     fn wrong_passphrase_fails() {
         let id = Identity::generate();
         let bytes = encrypt_identity(&id, &pass("right")).unwrap();
-        assert!(matches!(decrypt_identity(&bytes, &pass("wrong")), Err(Error::InvalidPassword)));
+        assert!(matches!(
+            decrypt_identity(&bytes, &pass("wrong")),
+            Err(Error::InvalidPassword)
+        ));
     }
 
     #[test]
@@ -132,9 +155,13 @@ mod tests {
     fn recovery_recipient_can_also_decrypt() {
         let primary = Identity::generate();
         let recovery = Identity::generate();
-        let ct = encrypt_to_recipients(b"top secret", &[primary.recipient(), recovery.recipient()]).unwrap();
+        let ct = encrypt_to_recipients(b"top secret", &[primary.recipient(), recovery.recipient()])
+            .unwrap();
         assert_eq!(decrypt_with_identity(&ct, &primary).unwrap(), b"top secret");
-        assert_eq!(decrypt_with_identity(&ct, &recovery).unwrap(), b"top secret");
+        assert_eq!(
+            decrypt_with_identity(&ct, &recovery).unwrap(),
+            b"top secret"
+        );
     }
 
     #[test]
