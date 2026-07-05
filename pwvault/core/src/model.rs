@@ -107,6 +107,33 @@ impl Vault {
         }
         Ok(vault)
     }
+
+    /// Add an entry; rejects a duplicate name.
+    pub fn add(&mut self, entry: Entry) -> Result<(), Error> {
+        if self.entries.iter().any(|e| e.name == entry.name) {
+            return Err(Error::EntryExists(entry.name));
+        }
+        self.entries.push(entry);
+        Ok(())
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Entry> {
+        self.entries.iter().find(|e| e.name == name)
+    }
+
+    /// Remove an entry by name; errors if absent.
+    pub fn remove(&mut self, name: &str) -> Result<(), Error> {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.name != name);
+        if self.entries.len() == before {
+            return Err(Error::EntryNotFound(name.to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        self.entries.iter().map(|e| e.name.as_str()).collect()
+    }
 }
 
 #[cfg(test)]
@@ -126,5 +153,28 @@ mod tests {
     fn future_schema_version_is_rejected() {
         let json = br#"{"schema_version":999,"username":"x","entries":[]}"#;
         assert!(matches!(Vault::from_json(json), Err(Error::UnsupportedSchemaVersion(999))));
+    }
+
+    #[test]
+    fn add_get_remove_entries() {
+        let mut v = Vault::new("u");
+        v.add(Entry::new("gmail", Category::Login)).unwrap();
+        assert!(v.get("gmail").is_some());
+        assert_eq!(v.names(), vec!["gmail"]);
+        v.remove("gmail").unwrap();
+        assert!(v.get("gmail").is_none());
+    }
+
+    #[test]
+    fn duplicate_name_rejected() {
+        let mut v = Vault::new("u");
+        v.add(Entry::new("bank", Category::Bank)).unwrap();
+        assert!(matches!(v.add(Entry::new("bank", Category::Bank)), Err(Error::EntryExists(_))));
+    }
+
+    #[test]
+    fn remove_missing_errors() {
+        let mut v = Vault::new("u");
+        assert!(matches!(v.remove("nope"), Err(Error::EntryNotFound(_))));
     }
 }
