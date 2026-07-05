@@ -41,8 +41,10 @@ brainstorming:
 - **SP2:** `pwvaultd` daemon — session agent over unix socket, auto-lock, systemd unit; CLI becomes a daemon client.
 - **SP3:** Web UI served by the daemon on loopback; multi-user login; auto-lock.
 - **SP4:** Raspberry Pi packaging — aarch64 cross-compile, systemd hardening, Tailscale docs.
+- **SP5:** Cloudflare R2 backup/restore — manual `pw backup` / `pw restore` (depends only on SP1); scheduled/on-change auto-backup integrates with the SP2 daemon once it exists. See Appendix A.
 
-Each sub-project gets its own spec → plan → implementation cycle.
+Each sub-project gets its own spec → plan → implementation cycle. SP5 can start any time after SP1
+(its manual path is independent of the daemon).
 
 ## 3. SP1 Scope
 
@@ -260,3 +262,43 @@ The CLI maps domain errors to friendly messages + non-zero exit codes (e.g. `Inv
 3. `pw init --recovery` prints a recovery key that can independently decrypt the vault.
 4. `pw get <entry> --totp` produces valid codes for an entry with a TOTP seed.
 5. No OpenSSL dependency; `core` has no UI/network/framework dependencies.
+
+---
+
+## Appendix A — SP5: Cloudflare R2 Backup/Restore (design summary)
+
+Captured now so the SP1 format stays backup-friendly; expanded into its own spec when SP5 starts.
+
+**Key insight — zero-knowledge by construction.** `identity.age` and `vault.age` are already
+age-encrypted, self-contained files. They are uploaded to R2 **as-is**; Cloudflare never sees
+plaintext or keys. No extra client-side encryption layer is needed — the age files *are* the
+encryption boundary.
+
+**Decisions:**
+
+| Aspect | Choice |
+| --- | --- |
+| Trigger / ownership | Manual CLI first (`pw backup` / `pw restore`); scheduled + on-change auto-backup added in the SP2 daemon. |
+| Layering | `core` exposes a `BackupBackend` trait (offline-pure); the R2/S3 implementation lives in a separate module/crate so `core` keeps no network deps. |
+| Backup contents | Both `identity.age` + `vault.age` per user. Fresh-machine restore needs only **master password + R2 credentials**. |
+| Retention | Timestamped object keys, keep last **N** (default 30); older versions pruned. Enables rollback across corruption / accidental delete / ransomware. |
+| Transport | R2 S3-compatible API via a Rust S3 client (`object_store` / `aws-sdk-s3` / `rusty-s3` — decide at SP5). |
+| Credentials | R2 **scoped API token** (single bucket, least privilege), stored **outside** the vault in `~/.config/pwvault/backup.toml` (`0600`) or env vars — so restore works before any vault exists. |
+| Object key layout | `pwvault/<username>/<file>/<utc-timestamp>.age` (per-user prefix; supports multi-user family instances and future multi-device sync). |
+
+**`BackupBackend` trait sketch (SP5, not SP1):**
+```rust
+trait BackupBackend {
+    fn put(&self, key: &str, bytes: &[u8]) -> Result<(), BackupError>;
+    fn get(&self, key: &str) -> Result<Vec<u8>, BackupError>;
+    fn list(&self, prefix: &str) -> Result<Vec<BackupObject>, BackupError>;
+    fn delete(&self, key: &str) -> Result<(), BackupError>;
+}
+```
+
+**SP1 implication (only this):** vault/identity files must remain **self-contained and atomically
+written** (already required in §8) so a backup is always a consistent snapshot. No other SP1 change.
+
+**Restore flow (SP5):** read R2 creds from config → `list` timestamped versions for the user →
+pick latest (or a chosen timestamp) → download `identity.age` + `vault.age` → write under
+`~/.config/pwvault/users/<name>/` → unlock with master password to verify.
