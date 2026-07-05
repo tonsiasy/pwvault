@@ -81,6 +81,11 @@ impl VaultStore {
         }
         let dir = self.user_dir(user);
         fs::create_dir_all(&dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+        }
 
         let identity = Identity::generate();
         let mut recipients = vec![identity.recipient()];

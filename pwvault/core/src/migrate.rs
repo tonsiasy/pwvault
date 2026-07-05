@@ -8,6 +8,7 @@ use ctr::Ctr128BE;
 use pbkdf2::pbkdf2_hmac;
 use serde::Deserialize;
 use sha2::Sha256;
+use zeroize::Zeroizing;
 
 use crate::error::Error;
 use crate::model::{Category, Entry, Vault};
@@ -50,16 +51,16 @@ pub fn migrate_legacy(bytes: &[u8], username: &str, password: &str) -> Result<Va
     let data = &blob[28..];
 
     // Unwrap the DEK: AES-256-CTR (128-bit counter) with the PBKDF2 master key.
-    let master_key = derive_master_key(password.as_bytes(), username.as_bytes());
-    let mut dek = wrapped_dek;
-    let mut ctr = Aes256Ctr::new((&master_key).into(), (&nonce).into());
-    ctr.apply_keystream(&mut dek);
+    let master_key = Zeroizing::new(derive_master_key(password.as_bytes(), username.as_bytes()));
+    let mut dek = Zeroizing::new(wrapped_dek);
+    let mut ctr = Aes256Ctr::new((&*master_key).into(), (&nonce).into());
+    ctr.apply_keystream(&mut *dek);
 
     // Decrypt the DB: AES-256-GCM. `aes-gcm` expects ciphertext with the tag appended.
     let mut msg = Vec::with_capacity(data.len() + tag.len());
     msg.extend_from_slice(data);
     msg.extend_from_slice(tag);
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&dek));
+    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&*dek));
     let plaintext = cipher
         .decrypt(
             Nonce::from_slice(&iv),

@@ -51,3 +51,93 @@ fn unlock_with_wrong_password_fails() {
         .failure()
         .stderr(predicate::str::contains("invalid master password"));
 }
+
+#[test]
+fn add_get_totp_rm_roundtrip() {
+    let home = TempDir::new().unwrap();
+    let init = || {
+        pw(home.path())
+            .args(["--user", "carol", "--password-stdin", "init"])
+            .write_stdin("master123\n")
+            .assert()
+            .success();
+    };
+    init();
+
+    // Add a Login entry with a TOTP seed, fully via flags + stdin master password.
+    pw(home.path())
+        .args([
+            "--user",
+            "carol",
+            "--password-stdin",
+            "add",
+            "gmail",
+            "--username",
+            "me@example.com",
+            "--password",
+            "p1",
+            "--totp-secret",
+            "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+        ])
+        .write_stdin("master123\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("added 'gmail'"));
+
+    // list shows it
+    pw(home.path())
+        .args(["--user", "carol", "--password-stdin", "list"])
+        .write_stdin("master123\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("gmail"));
+
+    // get --field username returns the stored username
+    pw(home.path())
+        .args([
+            "--user",
+            "carol",
+            "--password-stdin",
+            "get",
+            "gmail",
+            "--field",
+            "username",
+        ])
+        .write_stdin("master123\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("me@example.com"));
+
+    // get --totp returns a 6-digit code (SP1 success criterion 4)
+    pw(home.path())
+        .args([
+            "--user",
+            "carol",
+            "--password-stdin",
+            "get",
+            "gmail",
+            "--totp",
+        ])
+        .write_stdin("master123\n")
+        .assert()
+        .success()
+        .stdout(predicate::function(|s: &str| {
+            let t = s.trim();
+            t.len() == 6 && t.chars().all(|c| c.is_ascii_digit())
+        }));
+
+    // rm removes it
+    pw(home.path())
+        .args(["--user", "carol", "--password-stdin", "rm", "gmail"])
+        .write_stdin("master123\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("removed 'gmail'"));
+
+    pw(home.path())
+        .args(["--user", "carol", "--password-stdin", "list"])
+        .write_stdin("master123\n")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("gmail").not());
+}

@@ -18,6 +18,30 @@ struct Cli {
     command: Command,
 }
 
+#[derive(clap::ValueEnum, Clone, Copy)]
+enum CategoryArg {
+    Bank,
+    CreditCard,
+    Brokerage,
+    Login,
+    Crypto,
+    Other,
+}
+
+impl From<CategoryArg> for pwvault_core::model::Category {
+    fn from(c: CategoryArg) -> Self {
+        use pwvault_core::model::Category as K;
+        match c {
+            CategoryArg::Bank => K::Bank,
+            CategoryArg::CreditCard => K::CreditCard,
+            CategoryArg::Brokerage => K::Brokerage,
+            CategoryArg::Login => K::Login,
+            CategoryArg::Crypto => K::Crypto,
+            CategoryArg::Other => K::Other,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// List local users.
@@ -44,7 +68,21 @@ enum Command {
         json: bool,
     },
     /// Add an entry.
-    Add { name: String },
+    Add {
+        name: String,
+        #[arg(long)]
+        username: Option<String>,
+        #[arg(long)]
+        password: Option<String>,
+        #[arg(long)]
+        totp_secret: Option<String>,
+        #[arg(long, value_enum)]
+        category: Option<CategoryArg>,
+        #[arg(long)]
+        url: Option<String>,
+        #[arg(long)]
+        notes: Option<String>,
+    },
     /// Show an entry (or one field / its TOTP code).
     Get {
         name: String,
@@ -177,16 +215,38 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Command::Add { name } => {
+        Command::Add {
+            name,
+            username,
+            password,
+            totp_secret,
+            category,
+            url,
+            notes,
+        } => {
             let user = require_user(&cli.user)?;
             let pass = input::master_password(cli.password_stdin, "Master password: ")?;
             let store = store()?;
             let mut unlocked = store.unlock(&user, &pass)?;
-            let mut entry =
-                pwvault_core::model::Entry::new(&name, pwvault_core::model::Category::Login);
-            // Minimal SP1 UX: read username/password from stdin lines after the master password.
-            entry.username = Some(prompt_line("Username: ")?);
-            entry.password = Some(prompt_line("Password: ")?);
+            let cat = category
+                .map(Into::into)
+                .unwrap_or(pwvault_core::model::Category::Login);
+            let mut entry = pwvault_core::model::Entry::new(&name, cat);
+            // Prefer flags. When interactive (not --password-stdin) and a flag is omitted,
+            // prompt — using a hidden prompt for the password so it is never echoed.
+            entry.username = match username {
+                Some(u) => Some(u),
+                None if !cli.password_stdin => Some(prompt_line("Username: ")?),
+                None => None,
+            };
+            entry.password = match password {
+                Some(p) => Some(p),
+                None if !cli.password_stdin => Some(rpassword::prompt_password("Password: ")?),
+                None => None,
+            };
+            entry.totp_secret = totp_secret;
+            entry.url = url;
+            entry.notes = notes;
             unlocked.vault.add(entry)?;
             store.save(&user, &unlocked)?;
             println!("added '{name}'");
