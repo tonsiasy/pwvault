@@ -1,3 +1,4 @@
+mod peer;
 mod session;
 
 fn main() {
