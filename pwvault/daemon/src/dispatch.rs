@@ -1,8 +1,3 @@
-// AppState/handle_request are wired into the connection handler in Task 7
-// (server.rs); until then they are only exercised by this module's own tests,
-// so clippy's dead-code lint is a false positive at this stage.
-#![allow(dead_code)]
-
 use std::sync::Mutex;
 use std::time::Instant;
 

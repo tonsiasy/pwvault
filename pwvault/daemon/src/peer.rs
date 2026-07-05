@@ -1,8 +1,3 @@
-// The peer-uid check is wired into the connection handler in Task 7 (server.rs);
-// until then it is only exercised by this module's own tests, so clippy's
-// dead-code lint is a false positive at this stage.
-#![allow(dead_code)]
-
 use std::os::fd::AsFd;
 
 /// The daemon's own effective uid.

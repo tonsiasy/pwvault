@@ -1,8 +1,3 @@
-// SessionStore is wired into the request dispatcher (Task 6) and the server
-// accept/tick loop (Task 7); until then it is only exercised by this module's
-// own tests, so clippy's dead-code lint is a false positive at this stage.
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -49,6 +44,8 @@ impl SessionStore {
         Some(s)
     }
 
+    // used by unit tests
+    #[allow(dead_code)]
     pub fn is_unlocked(&self, user: &str) -> bool {
         self.sessions.contains_key(user)
     }
