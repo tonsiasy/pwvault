@@ -2,6 +2,7 @@
 pub mod crypto;
 pub mod error;
 pub mod model;
+pub mod password;
 pub mod paths;
 pub mod totp;
 pub mod vault;
