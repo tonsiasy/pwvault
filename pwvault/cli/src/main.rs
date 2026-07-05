@@ -127,8 +127,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         } => {
             let user = require_user(&cli.user)?;
             let store = store()?;
-            if store.exists(&user) && !force {
-                anyhow::bail!("vault already exists for '{user}' (use --force)");
+            if store.exists(&user) {
+                if !force {
+                    anyhow::bail!("vault already exists for '{user}' (use --force)");
+                }
+                // --force: replace the existing vault with a fresh migration.
+                store.remove_user(&user)?;
             }
             let old_pass = input::master_password(cli.password_stdin, "OLD master password: ")?;
             let bytes = std::fs::read(&from)?;

@@ -58,6 +58,16 @@ impl VaultStore {
         Ok(users)
     }
 
+    /// Permanently delete a user's vault directory (identity, recipients, vault).
+    /// Destructive; used by `migrate --force` to replace an existing vault. Idempotent.
+    pub fn remove_user(&self, user: &str) -> Result<(), Error> {
+        let dir = self.user_dir(user);
+        if dir.exists() {
+            fs::remove_dir_all(&dir)?;
+        }
+        Ok(())
+    }
+
     /// Create a new user vault. If `recovery` is true, returns the recovery
     /// identity secret string (to be shown to the user exactly once).
     pub fn init(
@@ -225,6 +235,18 @@ mod tests {
             store.init("u", &pass("m"), false),
             Err(Error::VaultExists(_))
         ));
+    }
+
+    #[test]
+    fn remove_user_deletes_vault() {
+        let tmp = TempDir::new().unwrap();
+        let store = VaultStore::new(tmp.path());
+        store.init("u", &pass("m"), false).unwrap();
+        assert!(store.exists("u"));
+        store.remove_user("u").unwrap();
+        assert!(!store.exists("u"));
+        // Idempotent: removing a non-existent user is a no-op.
+        store.remove_user("u").unwrap();
     }
 
     #[test]
