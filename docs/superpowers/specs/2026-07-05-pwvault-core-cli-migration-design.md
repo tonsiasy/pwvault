@@ -91,10 +91,13 @@ deleted until the web UI replaces it in SP3). SP1 introduces a parallel `pwvault
 └── users/
     └── <username>/
         ├── identity.age      # user's X25519 identity, encrypted with master password (age scrypt/passphrase mode)
-        └── vault.age         # DB ciphertext, encrypted to recipients [identity.pub, (recovery.pub)...]
+        ├── recipients.txt     # non-secret: public keys the vault is encrypted to [identity.pub, (recovery.pub)...]
+        └── vault.age         # DB ciphertext, encrypted to the recipients in recipients.txt
 ```
 
-Two files map exactly onto age's model: a passphrase-protected **identity** and a **file encrypted
+`recipients.txt` holds only **public** recipient strings (`age1...`). It is required because the
+recovery recipient's public key cannot be re-derived from the unlocked primary identity, so it must
+be persisted for re-encryption on every save. The identity/vault files map onto age's model: a passphrase-protected **identity** and a **file encrypted
 to recipients**. This cleanly replaces the old unauthenticated AES-CTR DEK wrapping with age's
 authenticated, multi-recipient file-key wrapping.
 
