@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="topbar"><span class="brand"><a href="/">pwvault</a></span><span class="muted">{{ user }}</span></div>
+<main id="entry" data-name="{{ name }}">
+  <h2>{{ name }}</h2>
+  {% if has_username %}<div class="field"><label>Username</label>
+    <div class="row"><span class="name" id="v-username">click to reveal</span>
+      <button class="iconbtn" data-reveal="username">show</button>
+      <button class="iconbtn" data-copy="username">copy</button></div></div>{% endif %}
+  {% if has_password %}<div class="field"><label>Password</label>
+    <div class="row"><span class="name" id="v-password">click to reveal</span>
+      <button class="iconbtn" data-reveal="password">show</button>
+      <button class="iconbtn" data-copy="password">copy</button></div></div>{% endif %}
+  {% if has_totp %}<div class="field"><label>TOTP</label>
+    <div class="row"><span class="name" id="v-totp">…</span></div></div>{% endif %}
+  <p><a href="/">← back</a></p>
+</main>
+<div id="t" class="toast"></div>
+<script>
+// Secrets are set via textContent (inert — never parsed as HTML), and the entry
+// name comes from a data attribute + encodeURIComponent, so no untrusted value is
+// ever interpolated into HTML or JS source.
+(function () {
+  var name = document.getElementById('entry').dataset.name;
+  function fieldUrl(f) { return '/entry/' + encodeURIComponent(name) + '/field/' + encodeURIComponent(f); }
+  function toast(m) { var t = document.getElementById('t'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 1200); }
+  document.querySelectorAll('[data-reveal]').forEach(function (b) {
+    b.addEventListener('click', async function () {
+      var f = b.getAttribute('data-reveal');
+      var r = await fetch(fieldUrl(f));
+      document.getElementById('v-' + f).textContent = await r.text();
+    });
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', async function () {
+      var f = b.getAttribute('data-copy');
+      var r = await fetch(fieldUrl(f));
+      navigator.clipboard.writeText((await r.text()).trim());
+      toast('copied');
+    });
+  });
+  var totp = document.getElementById('v-totp');
+  if (totp) {
+    async function refresh() { var r = await fetch('/entry/' + encodeURIComponent(name) + '/totp'); totp.textContent = await r.text(); }
+    refresh();
+    setInterval(refresh, 30000);
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="topbar"><span class="brand"><a href="/">pwvault</a></span><span class="muted">{{ user }}</span></div>
+<main>
+  <h2>New entry</h2>
+  <form method="post" action="/new">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label>Name</label><input name="name" required></div>
+    <div class="field"><label>Category</label>
+      <select name="category">
+        <option>login</option><option>bank</option><option>credit_card</option>
+        <option>brokerage</option><option>crypto</option><option>other</option>
+      </select></div>
+    <div class="field"><label>Username</label><input name="username"></div>
+    <div class="field"><label>Password</label>
+      <div class="searchbar"><input name="password" id="pwfield">
+        <button type="button" hx-get="/generate?length=24&symbols=true" hx-target="#pwfield" hx-swap="outerHTML">generate</button></div></div>
+    <div class="field"><label>TOTP secret (base32)</label><input name="totp_secret"></div>
+    <div class="field"><label>URL</label><input name="url"></div>
+    <div class="field"><label>Notes</label><textarea name="notes"></textarea></div>
+    <div class="field"><button class="primary" type="submit">Save</button></div>
+  </form>
+</main>
+{% endblock %}

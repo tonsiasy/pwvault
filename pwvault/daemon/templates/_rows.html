@@ -1,0 +1,10 @@
+{% for e in entries %}
+<div class="row">
+  <span class="name"><a href="/entry/{{ e.name }}">{{ e.name }}</a></span>
+  <span class="tag">{{ e.category }}</span>
+  <form method="post" action="/entry/{{ e.name }}/delete" onsubmit="return confirm('Delete this entry?')">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="iconbtn danger" type="submit" title="delete">×</button>
+  </form>
+</div>
+{% endfor %}
