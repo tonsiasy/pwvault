@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::Request as HttpRequest;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
-use axum_extra::extract::cookie::CookieJar;
+use axum_extra::extract::cookie::{Cookie, CookieJar};
 use rand::RngCore;
 
 use crate::web::WebState;
@@ -33,7 +33,12 @@ impl WebSessions {
     pub fn create(&self, user: &str) -> (String, String) {
         let token = random_token();
         let csrf = random_token();
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).insert(
+        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        // Invalidate any prior sessions for this user: one active web session per
+        // user bounds map growth on the long-running daemon and prevents an old
+        // cookie from becoming valid again after a re-login.
+        map.retain(|_, s| s.user != user);
+        map.insert(
             token.clone(),
             Session {
                 user: user.to_string(),
@@ -93,7 +98,7 @@ pub async fn require_session(
     let session = token.as_deref().and_then(|t| state.web.get(t));
 
     let Some(session) = session else {
-        return Redirect::to("/login").into_response();
+        return (jar.remove(Cookie::from(COOKIE)), Redirect::to("/login")).into_response();
     };
 
     // Confirm the vault is still unlocked and refresh its idle timer.
@@ -105,7 +110,7 @@ pub async fn require_session(
         if let Some(t) = token {
             state.web.remove(&t);
         }
-        return Redirect::to("/login").into_response();
+        return (jar.remove(Cookie::from(COOKIE)), Redirect::to("/login")).into_response();
     }
 
     req.extensions_mut().insert(CurrentUser {
@@ -115,9 +120,18 @@ pub async fn require_session(
     next.run(req).await
 }
 
-/// Verify a CSRF token from a form field or the `HX-CSRF` header.
+/// Verify a CSRF token from a form field or the `HX-CSRF` header, in constant
+/// time for equal-length inputs.
 pub fn csrf_ok(expected: &str, provided: Option<&str>) -> bool {
-    provided.map(|p| p == expected).unwrap_or(false)
+    match provided {
+        Some(p) if p.len() == expected.len() => {
+            p.bytes()
+                .zip(expected.bytes())
+                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                == 0
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

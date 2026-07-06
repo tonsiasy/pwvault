@@ -63,6 +63,8 @@ pub fn router(state: WebState) -> Router {
             get(handlers::login_page).post(handlers::login_submit),
         )
         .merge(protected)
+        // Cap request bodies to bound abuse on the shared daemon.
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
         .with_state(state)
 }
 
@@ -612,5 +614,30 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), 200);
         assert!(body_string(resp).await.contains("New entry"));
+    }
+
+    #[tokio::test]
+    async fn generate_clamps_huge_length() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        // Without the clamp this would attempt a ~1e9-char allocation and hang.
+        let resp = router(state)
+            .oneshot(get_with_cookie("/generate?length=1000000000", &token))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+    }
+
+    #[test]
+    fn relogin_invalidates_previous_web_session() {
+        let ws = auth::WebSessions::new();
+        let (t1, _c1) = ws.create("alice");
+        let (t2, _c2) = ws.create("alice");
+        assert!(
+            ws.get(&t1).is_none(),
+            "old token must be invalidated on re-login"
+        );
+        assert!(ws.get(&t2).is_some());
     }
 }

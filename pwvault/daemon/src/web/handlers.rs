@@ -161,13 +161,6 @@ struct EntryTemplate {
     has_totp: bool,
 }
 
-#[derive(Template)]
-#[template(path = "_totp.html")]
-struct TotpTemplate {
-    code: String,
-    seconds: u64,
-}
-
 fn json_has(entry: &serde_json::Value, key: &str) -> bool {
     entry.get(key).map(|v| !v.is_null()).unwrap_or(false)
 }
@@ -239,14 +232,11 @@ pub async fn entry_totp(
     )
     .await;
     match resp.data {
+        // Plain text: the caller sets it via textContent (inert). Server-generated
+        // digits only, but keeping it text avoids any HTML-swap on a user-reachable path.
         Some(ResponseData::Value { value }) => {
-            // seconds remaining in the current 30s TOTP window (best-effort display)
             let seconds = 30 - (now_unix() % 30);
-            render(TotpTemplate {
-                code: value,
-                seconds,
-            })
-            .into_response()
+            format!("{value} ({seconds}s)").into_response()
         }
         _ => (StatusCode::BAD_REQUEST, "no TOTP").into_response(),
     }
@@ -344,8 +334,11 @@ pub struct GenQuery {
 }
 
 pub async fn generate(Query(q): Query<GenQuery>) -> Html<String> {
+    // Clamp to a sane range: a huge `length` on this shared daemon would otherwise
+    // be an allocation/CPU DoS reachable by any authenticated session.
+    let length = q.length.unwrap_or(24).clamp(4, 128);
     let opts = pwvault_core::password::GenOptions {
-        length: q.length.unwrap_or(24),
+        length,
         upper: true,
         digits: true,
         symbols: q.symbols.unwrap_or(true),
