@@ -6,7 +6,6 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
-use axum::routing::get;
 use axum::Router;
 use pwvault_protocol::{Request, Response};
 
@@ -14,8 +13,6 @@ use crate::dispatch::{handle_request, AppState};
 use auth::WebSessions;
 
 /// axum shared state: the SP2 app state (sessions + store) + the browser session map.
-// Constructed from main.rs in Task 9; fields are read by handlers starting Task 3.
-#[allow(dead_code)]
 #[derive(Clone)]
 pub struct WebState {
     pub app: Arc<AppState>,
@@ -34,8 +31,6 @@ impl WebState {
 }
 
 /// Run a vault operation by reusing SP2 dispatch, off the async reactor.
-// Called by web handlers starting Task 3.
-#[allow(dead_code)]
 pub async fn dispatch(app: &Arc<AppState>, req: Request) -> Response {
     let app = app.clone();
     tokio::task::spawn_blocking(move || handle_request(&app, req, Instant::now()))
@@ -44,12 +39,15 @@ pub async fn dispatch(app: &Arc<AppState>, req: Request) -> Response {
 }
 
 /// Build the full router (assembled across later tasks).
-// Called by serve() below and directly by oneshot tests starting Task 2.
-#[allow(dead_code)]
 pub fn router(state: WebState) -> Router {
+    use axum::routing::get;
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/static/*path", get(assets::serve_static))
+        .route(
+            "/login",
+            get(handlers::login_page).post(handlers::login_submit),
+        )
         .with_state(state)
 }
 
@@ -113,5 +111,57 @@ mod tests {
             .to_str()
             .unwrap();
         assert!(ct.contains("text/css"));
+    }
+
+    async fn init_user(state: &WebState, user: &str, pass: &str) {
+        state
+            .app
+            .store
+            .init(user, &age::secrecy::SecretString::new(pass.into()), false)
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn login_sets_cookie_on_success() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "master123").await;
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .method("POST")
+                    .uri("/login")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from("user=alice&password=master123"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 303);
+        assert!(resp
+            .headers()
+            .get("set-cookie")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("pw_session="));
+    }
+
+    #[tokio::test]
+    async fn login_wrong_password_no_cookie() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "bob", "right").await;
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .method("POST")
+                    .uri("/login")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from("user=bob&password=wrong"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        assert!(resp.headers().get("set-cookie").is_none());
     }
 }
