@@ -1,15 +1,21 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Instant;
 
+use axum::extract::State;
+use axum::http::Request as HttpRequest;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Redirect, Response};
+use axum_extra::extract::cookie::CookieJar;
 use rand::RngCore;
+
+use crate::web::WebState;
 
 /// Browser session: maps an opaque cookie token to a vault-user + CSRF token.
 pub struct WebSessions {
     inner: Mutex<HashMap<String, Session>>,
 }
 
-// Fields are read by the auth middleware and handlers starting Task 4.
-#[allow(dead_code)]
 #[derive(Clone)]
 pub struct Session {
     pub user: String,
@@ -37,8 +43,6 @@ impl WebSessions {
         (token, csrf)
     }
 
-    // Called by the auth middleware starting Task 4.
-    #[allow(dead_code)]
     pub fn get(&self, token: &str) -> Option<Session> {
         self.inner
             .lock()
@@ -47,8 +51,6 @@ impl WebSessions {
             .cloned()
     }
 
-    // Called by the auth middleware / logout handler starting Task 4/8.
-    #[allow(dead_code)]
     pub fn remove(&self, token: &str) {
         self.inner
             .lock()
@@ -68,6 +70,58 @@ fn random_token() -> String {
     let mut bytes = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Injected into request extensions once the browser is authenticated.
+// Fields are read by handlers starting Task 5 (list_page etc.).
+#[allow(dead_code)]
+#[derive(Clone)]
+pub struct CurrentUser {
+    pub user: String,
+    pub csrf: String,
+}
+
+pub const COOKIE: &str = "pw_session";
+
+/// Reject requests without a valid, still-unlocked session; refresh the daemon
+/// session's idle timer on every authenticated request.
+pub async fn require_session(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    mut req: HttpRequest<axum::body::Body>,
+    next: Next,
+) -> Response {
+    let token = jar.get(COOKIE).map(|c| c.value().to_string());
+    let session = token.as_deref().and_then(|t| state.web.get(t));
+
+    let Some(session) = session else {
+        return Redirect::to("/login").into_response();
+    };
+
+    // Confirm the vault is still unlocked and refresh its idle timer.
+    let unlocked = {
+        let mut s = state.app.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        s.get_active(&session.user, Instant::now()).is_some()
+    };
+    if !unlocked {
+        if let Some(t) = token {
+            state.web.remove(&t);
+        }
+        return Redirect::to("/login").into_response();
+    }
+
+    req.extensions_mut().insert(CurrentUser {
+        user: session.user,
+        csrf: session.csrf,
+    });
+    next.run(req).await
+}
+
+/// Verify a CSRF token from a form field or the `HX-CSRF` header.
+// Called by mutating handlers starting Task 7/8.
+#[allow(dead_code)]
+pub fn csrf_ok(expected: &str, provided: Option<&str>) -> bool {
+    provided.map(|p| p == expected).unwrap_or(false)
 }
 
 #[cfg(test)]

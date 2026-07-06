@@ -40,7 +40,15 @@ pub async fn dispatch(app: &Arc<AppState>, req: Request) -> Response {
 
 /// Build the full router (assembled across later tasks).
 pub fn router(state: WebState) -> Router {
+    use axum::middleware::from_fn_with_state;
     use axum::routing::get;
+
+    // Routes that require an authenticated browser session.
+    let protected = Router::new()
+        .route("/", get(handlers::list_page)) // added in Task 5
+        .route_layer(from_fn_with_state(state.clone(), auth::require_session));
+
+    // Public routes.
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/static/*path", get(assets::serve_static))
@@ -48,6 +56,7 @@ pub fn router(state: WebState) -> Router {
             "/login",
             get(handlers::login_page).post(handlers::login_submit),
         )
+        .merge(protected)
         .with_state(state)
 }
 
@@ -163,5 +172,50 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), 200);
         assert!(resp.headers().get("set-cookie").is_none());
+    }
+
+    #[tokio::test]
+    async fn protected_redirects_without_cookie() {
+        let (_tmp, state) = test_state();
+        let resp = router(state)
+            .oneshot(HttpRequest::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 303);
+        assert_eq!(resp.headers().get("location").unwrap(), "/login");
+    }
+
+    #[tokio::test]
+    async fn protected_ok_with_valid_unlocked_session() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        // unlock + create web session directly
+        crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::Unlock {
+                user: "alice".into(),
+                password: "m".into(),
+            },
+        )
+        .await;
+        let (token, _csrf) = state.web.create("alice");
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/")
+                    .header("cookie", format!("pw_session={token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+    }
+
+    #[test]
+    fn csrf_check() {
+        assert!(auth::csrf_ok("abc", Some("abc")));
+        assert!(!auth::csrf_ok("abc", Some("nope")));
+        assert!(!auth::csrf_ok("abc", None));
     }
 }

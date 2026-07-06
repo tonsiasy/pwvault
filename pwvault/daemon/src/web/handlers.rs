@@ -66,3 +66,8 @@ pub async fn login_submit(
 
 // Re-export so mod.rs can reference the WebState type param cleanly.
 pub type _AppArc = Arc<crate::dispatch::AppState>;
+
+// TEMPORARY stub so Task 4's router compiles; replaced with the real list page in Task 5.
+pub async fn list_page() -> axum::response::Html<String> {
+    axum::response::Html("<main>ok</main>".into())
+}
