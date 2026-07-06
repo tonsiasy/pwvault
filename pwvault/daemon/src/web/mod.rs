@@ -41,7 +41,7 @@ pub async fn dispatch(app: &Arc<AppState>, req: Request) -> Response {
 /// Build the full router (assembled across later tasks).
 pub fn router(state: WebState) -> Router {
     use axum::middleware::from_fn_with_state;
-    use axum::routing::get;
+    use axum::routing::{get, post};
 
     // Routes that require an authenticated browser session.
     let protected = Router::new()
@@ -52,6 +52,8 @@ pub fn router(state: WebState) -> Router {
         .route("/entry/:name/totp", get(handlers::entry_totp))
         .route("/new", get(handlers::new_page).post(handlers::new_submit))
         .route("/generate", get(handlers::generate))
+        .route("/entry/:name/delete", post(handlers::delete_entry))
+        .route("/logout", post(handlers::logout))
         .route_layer(from_fn_with_state(state.clone(), auth::require_session));
 
     // Public routes.
@@ -375,5 +377,92 @@ mod tests {
         let s = String::from_utf8_lossy(&body);
         // the generated password appears in a value="..." attribute of length 10
         assert!(s.contains("value=\""));
+    }
+
+    #[tokio::test]
+    async fn delete_requires_csrf_then_removes() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        let csrf = state.web.get(&token).unwrap().csrf;
+        let entry = pwvault_protocol::NewEntry {
+            name: "gmail".into(),
+            category: "login".into(),
+            username: None,
+            password: Some("p".into()),
+            totp_secret: None,
+            url: None,
+            notes: None,
+        };
+        crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::Add {
+                user: "alice".into(),
+                entry,
+            },
+        )
+        .await;
+
+        // wrong csrf → 403
+        let bad = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .method("POST")
+                    .uri("/entry/gmail/delete")
+                    .header("cookie", format!("pw_session={token}"))
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from("csrf=nope"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad.status(), 403);
+
+        // correct csrf → 303 + removed
+        let ok = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .method("POST")
+                    .uri("/entry/gmail/delete")
+                    .header("cookie", format!("pw_session={token}"))
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from(format!("csrf={csrf}")))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), 303);
+        let list = crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::List {
+                user: "alice".into(),
+            },
+        )
+        .await;
+        assert!(
+            matches!(list.data, Some(pwvault_protocol::ResponseData::Names { names }) if names.is_empty())
+        );
+    }
+
+    #[tokio::test]
+    async fn logout_locks_and_clears_cookie() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        let csrf = state.web.get(&token).unwrap().csrf;
+        let resp = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .method("POST")
+                    .uri("/logout")
+                    .header("cookie", format!("pw_session={token}"))
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from(format!("csrf={csrf}")))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 303);
+        assert!(!state.app.sessions.lock().unwrap().is_unlocked("alice"));
     }
 }

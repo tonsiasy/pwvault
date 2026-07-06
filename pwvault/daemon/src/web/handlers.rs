@@ -354,3 +354,51 @@ pub async fn generate(Query(q): Query<GenQuery>) -> Html<String> {
         password: pwvault_core::password::generate(&opts),
     })
 }
+
+#[derive(Deserialize)]
+pub struct CsrfForm {
+    csrf: String,
+}
+
+pub async fn delete_entry(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    Path(name): Path<String>,
+    Form(form): Form<CsrfForm>,
+) -> Response {
+    if !crate::web::auth::csrf_ok(&cur.csrf, Some(&form.csrf)) {
+        return (StatusCode::FORBIDDEN, "bad csrf").into_response();
+    }
+    dispatch(
+        &state.app,
+        Request::Remove {
+            user: cur.user,
+            name,
+        },
+    )
+    .await;
+    Redirect::to("/").into_response()
+}
+
+pub async fn logout(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    jar: CookieJar,
+    Form(form): Form<CsrfForm>,
+) -> Response {
+    if !crate::web::auth::csrf_ok(&cur.csrf, Some(&form.csrf)) {
+        return (StatusCode::FORBIDDEN, "bad csrf").into_response();
+    }
+    dispatch(
+        &state.app,
+        Request::Lock {
+            user: Some(cur.user),
+        },
+    )
+    .await;
+    if let Some(c) = jar.get(COOKIE) {
+        state.web.remove(c.value());
+    }
+    let jar = jar.remove(Cookie::from(COOKIE));
+    (jar, Redirect::to("/login")).into_response()
+}
