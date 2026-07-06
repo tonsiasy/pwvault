@@ -30,6 +30,9 @@ cp deploy/systemd/pwvaultd.service "$unit_dir/"
 
 systemctl --user daemon-reload
 systemctl --user enable --now pwvaultd.socket
+# Enable the service too so the web UI is up at boot (not only lazily on first
+# CLI connection). Socket activation still lets the CLI reach a stopped daemon.
+systemctl --user enable pwvaultd.service
 systemctl --user restart pwvaultd.service   # pick up a freshly built binary
 
 # 5. Health check (socket activation brings the service up on first request).

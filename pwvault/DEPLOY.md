@@ -11,7 +11,8 @@ From this repo on your dev machine:
 
 This rsyncs the source to `~/workspace/tauri-pw-manager/` on the Pi, installs the
 Rust toolchain on first run, builds and installs `pwvaultd` + `pw` into
-`~/.cargo/bin`, and enables the socket-activated `pwvaultd` user service. Re-run it
+`~/.cargo/bin`, and enables the `pwvaultd` user service — started at boot so the web
+UI is always up, with socket activation so the CLI can also reach it. Re-run it
 any time to update — it is idempotent and never touches your vault data.
 
 `PWVAULT_PI` defaults to `pi-hc` (your SSH host alias).
