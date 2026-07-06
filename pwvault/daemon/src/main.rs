@@ -2,6 +2,7 @@ mod dispatch;
 mod peer;
 mod server;
 mod session;
+mod web;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
