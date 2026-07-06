@@ -5,7 +5,6 @@ use tokio::net::UnixStream;
 
 /// Synchronous entry point used by the CLI command arms: send one request,
 /// starting the daemon on demand if it isn't reachable.
-#[allow(dead_code)] // used in Task 9
 pub fn call_daemon(req: &Request) -> anyhow::Result<Response> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -13,7 +12,6 @@ pub fn call_daemon(req: &Request) -> anyhow::Result<Response> {
     rt.block_on(async { call_async(req).await })
 }
 
-#[allow(dead_code)] // used in Task 9
 async fn call_async(req: &Request) -> anyhow::Result<Response> {
     let sock = socket_path();
     let mut stream = match UnixStream::connect(&sock).await {
@@ -28,7 +26,6 @@ async fn call_async(req: &Request) -> anyhow::Result<Response> {
     Ok(resp)
 }
 
-#[allow(dead_code)] // used in Task 9
 fn spawn_daemon() -> anyhow::Result<()> {
     // Prefer a `pwvaultd` next to the running `pw`; else rely on PATH.
     let exe = std::env::current_exe().ok();
@@ -46,7 +43,6 @@ fn spawn_daemon() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(dead_code)] // used in Task 9
 async fn connect_with_retry(sock: &std::path::Path) -> anyhow::Result<UnixStream> {
     for _ in 0..40 {
         if let Ok(s) = UnixStream::connect(sock).await {
