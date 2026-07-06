@@ -45,7 +45,8 @@ pub fn router(state: WebState) -> Router {
 
     // Routes that require an authenticated browser session.
     let protected = Router::new()
-        .route("/", get(handlers::list_page)) // added in Task 5
+        .route("/", get(handlers::list_page))
+        .route("/search", get(handlers::search))
         .route_layer(from_fn_with_state(state.clone(), auth::require_session));
 
     // Public routes.
@@ -217,5 +218,59 @@ mod tests {
         assert!(auth::csrf_ok("abc", Some("abc")));
         assert!(!auth::csrf_ok("abc", Some("nope")));
         assert!(!auth::csrf_ok("abc", None));
+    }
+
+    async fn unlock_and_cookie(state: &WebState, user: &str, pass: &str) -> String {
+        crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::Unlock {
+                user: user.into(),
+                password: pass.into(),
+            },
+        )
+        .await;
+        let (token, _csrf) = state.web.create(user);
+        token
+    }
+
+    #[tokio::test]
+    async fn list_shows_added_entry() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        // add an entry through dispatch
+        let entry = pwvault_protocol::NewEntry {
+            name: "gmail".into(),
+            category: "login".into(),
+            username: Some("me".into()),
+            password: Some("p".into()),
+            totp_secret: None,
+            url: None,
+            notes: None,
+        };
+        crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::Add {
+                user: "alice".into(),
+                entry,
+            },
+        )
+        .await;
+
+        let resp = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/")
+                    .header("cookie", format!("pw_session={token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("gmail"));
     }
 }

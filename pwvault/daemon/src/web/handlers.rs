@@ -8,7 +8,7 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Deserialize;
 
 use crate::web::{dispatch, WebState};
-use pwvault_protocol::Request;
+use pwvault_protocol::{Request, ResponseData};
 
 pub const COOKIE: &str = "pw_session";
 
@@ -67,7 +67,83 @@ pub async fn login_submit(
 // Re-export so mod.rs can reference the WebState type param cleanly.
 pub type _AppArc = Arc<crate::dispatch::AppState>;
 
-// TEMPORARY stub so Task 4's router compiles; replaced with the real list page in Task 5.
-pub async fn list_page() -> axum::response::Html<String> {
-    axum::response::Html("<main>ok</main>".into())
+use axum::extract::Query;
+use axum::Extension;
+
+use crate::web::auth::CurrentUser;
+
+pub struct EntryRow {
+    pub name: String,
+    pub category: String,
+}
+
+#[derive(Template)]
+#[template(path = "list.html")]
+struct ListTemplate {
+    user: String,
+    csrf: String,
+    entries: Vec<EntryRow>,
+}
+
+#[derive(Template)]
+#[template(path = "_rows.html")]
+struct RowsTemplate {
+    entries: Vec<EntryRow>,
+    csrf: String,
+}
+
+/// Fetch entries for a user via dispatch(List) and map to rows, optionally filtered.
+async fn rows_for(state: &WebState, user: &str, filter: Option<&str>) -> Vec<EntryRow> {
+    let resp = dispatch(
+        &state.app,
+        Request::List {
+            user: user.to_string(),
+        },
+    )
+    .await;
+    let names = match resp.data {
+        Some(ResponseData::Names { names }) => names,
+        _ => Vec::new(),
+    };
+    names
+        .into_iter()
+        .filter(|n| {
+            filter
+                .map(|f| n.to_lowercase().contains(&f.to_lowercase()))
+                .unwrap_or(true)
+        })
+        .map(|name| EntryRow {
+            name,
+            category: String::new(),
+        })
+        .collect()
+}
+
+pub async fn list_page(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+) -> Html<String> {
+    let entries = rows_for(&state, &cur.user, None).await;
+    render(ListTemplate {
+        user: cur.user,
+        csrf: cur.csrf,
+        entries,
+    })
+}
+
+#[derive(Deserialize)]
+pub struct SearchQuery {
+    q: String,
+}
+
+pub async fn search(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    Query(query): Query<SearchQuery>,
+) -> Html<String> {
+    let entries = rows_for(&state, &cur.user, Some(&query.q)).await;
+    render(RowsTemplate {
+        entries,
+        csrf: cur.csrf,
+    })
 }

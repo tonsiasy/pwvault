@@ -73,8 +73,6 @@ fn random_token() -> String {
 }
 
 /// Injected into request extensions once the browser is authenticated.
-// Fields are read by handlers starting Task 5 (list_page etc.).
-#[allow(dead_code)]
 #[derive(Clone)]
 pub struct CurrentUser {
     pub user: String,
