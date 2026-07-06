@@ -2,6 +2,7 @@ mod dispatch;
 mod peer;
 mod server;
 mod session;
+mod shutdown;
 mod web;
 
 use std::sync::{Arc, Mutex};
@@ -20,22 +21,33 @@ async fn main() -> anyhow::Result<()> {
         sessions: Mutex::new(session::SessionStore::new(Duration::from_secs(idle))),
     });
 
-    // Optional loopback web server.
     let http = std::env::var("PWVAULT_HTTP_ADDR").ok();
     let unix = server::run(state.clone());
 
-    match http {
+    let result = match http {
         Some(addr) => {
             let addr: std::net::SocketAddr = addr
                 .parse()
                 .map_err(|_| anyhow::anyhow!("invalid PWVAULT_HTTP_ADDR"))?;
-            let web_state = web::WebState::new(state.clone());
-            let web = web::serve(addr, web_state);
+            let web = web::serve(addr, web::WebState::new(state.clone()));
             tokio::select! {
                 r = unix => r,
                 r = web => r,
+                _ = shutdown::signal() => Ok(()),
             }
         }
-        None => unix.await,
+        None => {
+            tokio::select! {
+                r = unix => r,
+                _ = shutdown::signal() => Ok(()),
+            }
+        }
+    };
+
+    // On any exit path (signal or a server ending), wipe unlocked vaults from memory.
+    {
+        let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = s.lock_all();
     }
+    result
 }
