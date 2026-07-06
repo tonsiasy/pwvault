@@ -47,6 +47,9 @@ pub fn router(state: WebState) -> Router {
     let protected = Router::new()
         .route("/", get(handlers::list_page))
         .route("/search", get(handlers::search))
+        .route("/entry/:name", get(handlers::entry_page))
+        .route("/entry/:name/field/:field", get(handlers::field_value))
+        .route("/entry/:name/totp", get(handlers::entry_totp))
         .route_layer(from_fn_with_state(state.clone(), auth::require_session));
 
     // Public routes.
@@ -272,5 +275,45 @@ mod tests {
             .await
             .unwrap();
         assert!(String::from_utf8_lossy(&body).contains("gmail"));
+    }
+
+    #[tokio::test]
+    async fn entry_totp_returns_six_digits() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        let entry = pwvault_protocol::NewEntry {
+            name: "gh".into(),
+            category: "login".into(),
+            username: None,
+            password: None,
+            totp_secret: Some("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ".into()),
+            url: None,
+            notes: None,
+        };
+        crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::Add {
+                user: "alice".into(),
+                entry,
+            },
+        )
+        .await;
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/entry/gh/totp")
+                    .header("cookie", format!("pw_session={token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let s = String::from_utf8_lossy(&body);
+        assert!(s.chars().filter(|c| c.is_ascii_digit()).count() >= 6);
     }
 }

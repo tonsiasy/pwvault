@@ -147,3 +147,114 @@ pub async fn search(
         csrf: cur.csrf,
     })
 }
+
+use axum::extract::Path;
+use axum::http::StatusCode;
+
+#[derive(Template)]
+#[template(path = "entry.html")]
+struct EntryTemplate {
+    user: String,
+    name: String,
+    has_username: bool,
+    has_password: bool,
+    has_totp: bool,
+}
+
+#[derive(Template)]
+#[template(path = "_totp.html")]
+struct TotpTemplate {
+    code: String,
+    seconds: u64,
+}
+
+fn json_has(entry: &serde_json::Value, key: &str) -> bool {
+    entry.get(key).map(|v| !v.is_null()).unwrap_or(false)
+}
+
+pub async fn entry_page(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    Path(name): Path<String>,
+) -> Response {
+    let resp = dispatch(
+        &state.app,
+        Request::Get {
+            user: cur.user.clone(),
+            name: name.clone(),
+            field: None,
+            totp: false,
+        },
+    )
+    .await;
+    match resp.data {
+        Some(ResponseData::Entry { entry }) => render(EntryTemplate {
+            user: cur.user,
+            name,
+            has_username: json_has(&entry, "username"),
+            has_password: json_has(&entry, "password"),
+            has_totp: json_has(&entry, "totp_secret"),
+        })
+        .into_response(),
+        _ => (StatusCode::NOT_FOUND, "entry not found").into_response(),
+    }
+}
+
+/// GET /entry/:name/field/:field — return one raw field value as text/plain.
+/// Secrets are fetched on demand (reveal/copy), never pre-rendered into the page.
+pub async fn field_value(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    Path((name, field)): Path<(String, String)>,
+) -> Response {
+    let resp = dispatch(
+        &state.app,
+        Request::Get {
+            user: cur.user,
+            name,
+            field: Some(field),
+            totp: false,
+        },
+    )
+    .await;
+    match resp.data {
+        Some(ResponseData::Value { value }) => value.into_response(),
+        _ => (StatusCode::NOT_FOUND, "no field").into_response(),
+    }
+}
+
+pub async fn entry_totp(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    Path(name): Path<String>,
+) -> Response {
+    let resp = dispatch(
+        &state.app,
+        Request::Get {
+            user: cur.user,
+            name,
+            field: None,
+            totp: true,
+        },
+    )
+    .await;
+    match resp.data {
+        Some(ResponseData::Value { value }) => {
+            // seconds remaining in the current 30s TOTP window (best-effort display)
+            let seconds = 30 - (now_unix() % 30);
+            render(TotpTemplate {
+                code: value,
+                seconds,
+            })
+            .into_response()
+        }
+        _ => (StatusCode::BAD_REQUEST, "no TOTP").into_response(),
+    }
+}
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}

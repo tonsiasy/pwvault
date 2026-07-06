@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="topbar"><span class="brand"><a href="/">pwvault</a></span><span class="muted">{{ user }}</span></div>
+<main>
+  <h2>{{ name }}</h2>
+  {% if has_username %}<div class="field"><label>Username</label>
+    <div class="row"><span class="name" hx-get="/entry/{{ name }}/field/username" hx-trigger="click" hx-swap="innerHTML" style="cursor:pointer">click to reveal</span>
+      <button class="iconbtn" onclick="copyField('/entry/{{ name }}/field/username')">copy</button></div></div>{% endif %}
+  {% if has_password %}<div class="field"><label>Password</label>
+    <div class="row"><span class="name" hx-get="/entry/{{ name }}/field/password" hx-trigger="click" hx-swap="innerHTML" style="cursor:pointer">click to reveal</span>
+      <button class="iconbtn" onclick="copyField('/entry/{{ name }}/field/password')">copy</button></div></div>{% endif %}
+  {% if has_totp %}<div class="field"><label>TOTP</label>
+    <div class="row"><span hx-get="/entry/{{ name }}/totp" hx-trigger="load, every 30s" hx-target="this">…</span></div></div>{% endif %}
+  <p><a href="/">← back</a></p>
+</main>
+<div id="t" class="toast"></div>
+<script>
+function toast(m){var t=document.getElementById('t');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},1200)}
+async function copyField(u){var r=await fetch(u);navigator.clipboard.writeText((await r.text()).trim());toast('copied')}
+</script>
+{% endblock %}
