@@ -37,7 +37,13 @@ fn spawn_daemon() -> anyhow::Result<()> {
         Some(p) if p.exists() => p.as_os_str().to_owned(),
         _ => std::ffi::OsString::from("pwvaultd"),
     };
+    // Detach the daemon's stdio: it outlives this `pw` process, so if it inherited
+    // our stdout/stderr it would hold those pipes open and make callers that capture
+    // output (e.g. the test harness) block on EOF forever.
     std::process::Command::new(program)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| anyhow::anyhow!("could not start pwvaultd: {e}"))?;
     Ok(())
