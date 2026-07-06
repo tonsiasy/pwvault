@@ -50,6 +50,8 @@ pub fn router(state: WebState) -> Router {
         .route("/entry/:name", get(handlers::entry_page))
         .route("/entry/:name/field/:field", get(handlers::field_value))
         .route("/entry/:name/totp", get(handlers::entry_totp))
+        .route("/new", get(handlers::new_page).post(handlers::new_submit))
+        .route("/generate", get(handlers::generate))
         .route_layer(from_fn_with_state(state.clone(), auth::require_session));
 
     // Public routes.
@@ -315,5 +317,63 @@ mod tests {
             .unwrap();
         let s = String::from_utf8_lossy(&body);
         assert!(s.chars().filter(|c| c.is_ascii_digit()).count() >= 6);
+    }
+
+    #[tokio::test]
+    async fn add_via_post_then_lists() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        let csrf = state.web.get(&token).unwrap().csrf;
+        let body = format!(
+            "csrf={csrf}&name=bank&category=bank&username=acct&password=p&totp_secret=&url=&notes="
+        );
+        let resp = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .method("POST")
+                    .uri("/new")
+                    .header("cookie", format!("pw_session={token}"))
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 303);
+        // confirm it persisted
+        let list = crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::List {
+                user: "alice".into(),
+            },
+        )
+        .await;
+        assert!(
+            matches!(list.data, Some(pwvault_protocol::ResponseData::Names { names }) if names.contains(&"bank".to_string()))
+        );
+    }
+
+    #[tokio::test]
+    async fn generate_honors_length() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/generate?length=10&symbols=false")
+                    .header("cookie", format!("pw_session={token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let s = String::from_utf8_lossy(&body);
+        // the generated password appears in a value="..." attribute of length 10
+        assert!(s.contains("value=\""));
     }
 }

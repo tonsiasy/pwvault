@@ -258,3 +258,99 @@ fn now_unix() -> u64 {
         .map(|d| d.as_secs())
         .unwrap_or(0)
 }
+
+use pwvault_protocol::NewEntry;
+
+#[derive(Template)]
+#[template(path = "new.html")]
+struct NewTemplate {
+    user: String,
+    csrf: String,
+}
+
+pub async fn new_page(Extension(cur): Extension<CurrentUser>) -> Html<String> {
+    render(NewTemplate {
+        user: cur.user,
+        csrf: cur.csrf,
+    })
+}
+
+#[derive(Deserialize)]
+pub struct NewForm {
+    csrf: String,
+    name: String,
+    category: String,
+    username: String,
+    password: String,
+    totp_secret: String,
+    url: String,
+    notes: String,
+}
+
+fn opt(s: String) -> Option<String> {
+    if s.trim().is_empty() {
+        None
+    } else {
+        Some(s)
+    }
+}
+
+pub async fn new_submit(
+    State(state): State<WebState>,
+    Extension(cur): Extension<CurrentUser>,
+    Form(form): Form<NewForm>,
+) -> Response {
+    if !crate::web::auth::csrf_ok(&cur.csrf, Some(&form.csrf)) {
+        return (StatusCode::FORBIDDEN, "bad csrf").into_response();
+    }
+    let entry = NewEntry {
+        name: form.name,
+        category: form.category,
+        username: opt(form.username),
+        password: opt(form.password),
+        totp_secret: opt(form.totp_secret),
+        url: opt(form.url),
+        notes: opt(form.notes),
+    };
+    let resp = dispatch(
+        &state.app,
+        Request::Add {
+            user: cur.user,
+            entry,
+        },
+    )
+    .await;
+    if resp.ok {
+        Redirect::to("/").into_response()
+    } else {
+        let msg = resp
+            .error
+            .map(|e| e.message)
+            .unwrap_or_else(|| "error".into());
+        (StatusCode::BAD_REQUEST, msg).into_response()
+    }
+}
+
+#[derive(Template)]
+#[template(path = "_generated.html")]
+struct GeneratedTemplate {
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub struct GenQuery {
+    length: Option<usize>,
+    symbols: Option<bool>,
+}
+
+pub async fn generate(Query(q): Query<GenQuery>) -> Html<String> {
+    let opts = pwvault_core::password::GenOptions {
+        length: q.length.unwrap_or(24),
+        upper: true,
+        digits: true,
+        symbols: q.symbols.unwrap_or(true),
+    };
+    render(GeneratedTemplate {
+        password: pwvault_core::password::generate(&opts),
+    })
+}
