@@ -195,6 +195,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 }
                 // --force: replace the existing vault with a fresh migration.
                 store.remove_user(&user)?;
+                // Best-effort: drop any live daemon session for this user so a stale
+                // in-memory vault can't later overwrite the freshly migrated file.
+                // Only talks to an already-running daemon (never spawns one).
+                let _ = client::try_call_daemon(&pwvault_protocol::Request::Lock {
+                    user: Some(user.clone()),
+                });
             }
             let old_pass = input::master_password(cli.password_stdin, "OLD master password: ")?;
             let bytes = std::fs::read(&from)?;

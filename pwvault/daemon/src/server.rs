@@ -62,7 +62,7 @@ pub async fn run() -> anyhow::Result<()> {
             let mut tick = tokio::time::interval(AUTO_LOCK_TICK);
             loop {
                 tick.tick().await;
-                let mut s = state.sessions.lock().unwrap();
+                let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = s.evict_expired(Instant::now());
             }
         });

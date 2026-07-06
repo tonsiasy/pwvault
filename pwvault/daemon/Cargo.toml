@@ -12,7 +12,7 @@ path = "src/main.rs"
 pwvault-core = { path = "../core" }
 pwvault-protocol = { path = "../protocol" }
 age = "0.10"
-tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "macros", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "macros"] }
 nix = { version = "0.29", features = ["socket", "user"] }
 listenfd = "1"
 anyhow = "1"

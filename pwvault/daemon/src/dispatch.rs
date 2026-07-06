@@ -53,7 +53,7 @@ pub fn handle_request(state: &AppState, req: Request, now: Instant) -> Response 
         Request::Unlock { user, password } => {
             match state.store.unlock(&user, &SecretString::new(password)) {
                 Ok(unlocked) => {
-                    let mut s = state.sessions.lock().unwrap();
+                    let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                     s.insert(user.clone(), unlocked, now);
                     Response::ok(ResponseData::Unlocked { user, idle_secs: 0 })
                 }
@@ -61,7 +61,7 @@ pub fn handle_request(state: &AppState, req: Request, now: Instant) -> Response 
             }
         }
         Request::Lock { user } => {
-            let mut s = state.sessions.lock().unwrap();
+            let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
             let locked = match user {
                 Some(u) => {
                     if s.remove(&u) {
@@ -75,13 +75,13 @@ pub fn handle_request(state: &AppState, req: Request, now: Instant) -> Response 
             Response::ok(ResponseData::Locked { locked })
         }
         Request::Status => {
-            let s = state.sessions.lock().unwrap();
+            let s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
             Response::ok(ResponseData::Status {
                 sessions: s.status(now),
             })
         }
         Request::List { user } => {
-            let mut s = state.sessions.lock().unwrap();
+            let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
             match s.get_active(&user, now) {
                 Some(sess) => {
                     let names = sess
@@ -102,7 +102,7 @@ pub fn handle_request(state: &AppState, req: Request, now: Instant) -> Response 
             field,
             totp,
         } => {
-            let mut s = state.sessions.lock().unwrap();
+            let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
             let sess = match s.get_active(&user, now) {
                 Some(sess) => sess,
                 None => return Response::err(ProtoError::locked()),
@@ -142,7 +142,7 @@ pub fn handle_request(state: &AppState, req: Request, now: Instant) -> Response 
             }
         }
         Request::Add { user, entry } => {
-            let mut s = state.sessions.lock().unwrap();
+            let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
             let sess = match s.get_active(&user, now) {
                 Some(sess) => sess,
                 None => return Response::err(ProtoError::locked()),
@@ -175,7 +175,7 @@ pub fn handle_request(state: &AppState, req: Request, now: Instant) -> Response 
             Response::ok(ResponseData::Added { added: name })
         }
         Request::Remove { user, name } => {
-            let mut s = state.sessions.lock().unwrap();
+            let mut s = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
             let sess = match s.get_active(&user, now) {
                 Some(sess) => sess,
                 None => return Response::err(ProtoError::locked()),
