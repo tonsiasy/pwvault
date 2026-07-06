@@ -1,0 +1,13 @@
+[Unit]
+Description=pwvault session daemon
+Requires=pwvaultd.socket
+After=pwvaultd.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/pwvaultd --systemd
+# Idle auto-lock timeout in seconds (default 900).
+Environment=PWVAULT_IDLE_SECS=900
+
+[Install]
+WantedBy=default.target
