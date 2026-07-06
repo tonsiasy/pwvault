@@ -28,7 +28,8 @@
 | Decision | Choice |
 | --- | --- |
 | Build strategy | **Native on the Pi** (rsync source → build there). No cross-compilation. |
-| Code transfer | **`rsync` from dev machine** (excludes `target/`, `.git`; never touches vault data). No public git remote. |
+| Code transfer | **`rsync` from dev machine** to `~/workspace/tauri-pw-manager/` on the Pi (excludes `target/`, `.git`; never touches vault data). No public git remote. |
+| Pi vault setup | **`scp` the age-encrypted vault files** from the dev machine (primary); fresh `init`/`migrate` on the Pi is the documented alternative. |
 | Service form | **systemd `--user`** service + socket activation (Linger already on), matching SP2/SP3's `$XDG_RUNTIME_DIR/pwvault/pwvaultd.sock`. |
 | Remote access | **SSH tunnel** (documented): `ssh -L 7177:localhost:7177 pi-hc`. Tailscale mentioned as optional, not installed. |
 | Binaries | `cargo install --path` → `~/.cargo/bin/{pwvaultd,pw}` (CLI finds `pwvaultd` as its sibling). |
@@ -76,9 +77,9 @@ Re-add `signal` to the daemon's tokio features. `KillSignal=SIGTERM` + `TimeoutS
 ```
 1. Rsync the repo to the Pi (exclude target/, .git/, node_modules/, ui/build/):
    rsync -az --delete --exclude target --exclude .git --exclude node_modules \
-     ./ pi-hc:~/pwvault-src/
-   (--delete scoped to ~/pwvault-src/ only; ~/.config/pwvault/ is never a target.)
-2. ssh pi-hc 'cd ~/pwvault-src && bash deploy/pi-install.sh'
+     ./ pi-hc:~/workspace/tauri-pw-manager/
+   (--delete scoped to ~/workspace/tauri-pw-manager/ only; ~/.config/pwvault/ is never a target.)
+2. ssh pi-hc 'cd ~/workspace/tauri-pw-manager && bash deploy/pi-install.sh'
 3. Print the SSH-tunnel one-liner for accessing the web UI.
 ```
 Host is `pi-hc` (the user's SSH alias); the script takes it as `${PWVAULT_PI:-pi-hc}`.
@@ -152,10 +153,12 @@ Note: some directives are limited/no-ops under `--user` services; they are inclu
 
 ## 7. Vault Data on the Pi
 
-The Pi's vault is independent of the dev machine's (each host has its own `~/.config/pwvault/`). DEPLOY.md documents two options, both leaving the encrypted files as the only secret-bearing artifacts:
-1. **Fresh on the Pi:** `ssh pi-hc` then `pw --user wangtong init` (or `pw --user wangtong migrate --from <old.pwdb>` if the legacy file is copied over).
-2. **Copy the age vault:** `scp -r ~/.config/pwvault/users/wangtong pi-hc:~/.config/pwvault/users/` — the files are age-encrypted, so this is safe over SSH; the master password is still required to unlock on the Pi.
-The deploy scripts never read, write, or transfer `~/.config/pwvault/` automatically — vault movement is a deliberate, documented manual step.
+The Pi's vault is independent of the dev machine's (each host has its own `~/.config/pwvault/`). The **primary path is copying the age-encrypted vault** from the dev machine:
+```
+ssh pi-hc 'mkdir -p ~/.config/pwvault/users'
+scp -r ~/.config/pwvault/users/wangtong pi-hc:~/.config/pwvault/users/
+```
+The files are age-encrypted, so this is safe over SSH; the master password is still required to unlock on the Pi. Alternative (documented): create a fresh vault on the Pi with `pw --user wangtong init`, or `pw --user wangtong migrate --from <old.pwdb>` if the legacy file is copied over. The deploy scripts never read, write, or transfer `~/.config/pwvault/` automatically — vault movement is a deliberate, documented manual step.
 
 ## 8. DEPLOY.md Contents
 
@@ -168,7 +171,7 @@ The deploy scripts never read, write, or transfer `~/.config/pwvault/` automatic
 
 ## 9. Risks & Mitigations
 
-- **rsync `--delete` accidentally removing files:** scoped strictly to `~/pwvault-src/`; the vault dir `~/.config/pwvault/` is never a destination.
+- **rsync `--delete` accidentally removing files:** scoped strictly to `~/workspace/tauri-pw-manager/`; the vault dir `~/.config/pwvault/` is never a destination.
 - **systemd hardening directive breaks startup on `--user`:** validated live on the Pi; any directive that prevents boot is removed with a comment. Startup is confirmed by the `/health` check.
 - **First deploy is slow:** native release build of the full dependency tree on the Pi (minutes); acceptable one-time cost, incremental afterward. Documented.
 - **Stale binary after redeploy:** `cargo install --force` + `systemctl --user restart` ensures the running daemon is the freshly built one.
