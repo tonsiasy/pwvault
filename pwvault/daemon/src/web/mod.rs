@@ -461,4 +461,156 @@ mod tests {
         assert_eq!(resp.status(), 303);
         assert!(!state.app.sessions.lock().unwrap().is_unlocked("alice"));
     }
+
+    // --- additional coverage for GET handlers + asset branches ---
+
+    async fn add_entry(state: &WebState, user: &str, name: &str, password: Option<&str>) {
+        let entry = pwvault_protocol::NewEntry {
+            name: name.into(),
+            category: "login".into(),
+            username: Some("me".into()),
+            password: password.map(String::from),
+            totp_secret: None,
+            url: None,
+            notes: None,
+        };
+        crate::web::dispatch(
+            &state.app,
+            pwvault_protocol::Request::Add {
+                user: user.into(),
+                entry,
+            },
+        )
+        .await;
+    }
+
+    fn get_with_cookie(uri: &str, token: &str) -> HttpRequest<Body> {
+        HttpRequest::builder()
+            .uri(uri)
+            .header("cookie", format!("pw_session={token}"))
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    async fn body_string(resp: axum::response::Response) -> String {
+        let b = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        String::from_utf8_lossy(&b).into_owned()
+    }
+
+    #[tokio::test]
+    async fn login_page_renders() {
+        let (_tmp, state) = test_state();
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/login")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        assert!(body_string(resp).await.contains("Unlock a vault"));
+    }
+
+    #[tokio::test]
+    async fn static_js_mime_and_missing_404() {
+        let (_tmp, state) = test_state();
+        let js = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/static/htmx.min.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(js.status(), 200);
+        assert!(js
+            .headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("javascript"));
+        let font = router(state.clone())
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/static/fonts/CascadiaMono.woff2")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(font.status(), 200);
+        assert!(font
+            .headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("woff2"));
+        let missing = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/static/nope.xyz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing.status(), 404);
+    }
+
+    #[tokio::test]
+    async fn search_filters() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        add_entry(&state, "alice", "gmail", Some("p")).await;
+        add_entry(&state, "alice", "bank", Some("p")).await;
+        let resp = router(state)
+            .oneshot(get_with_cookie("/search?q=gm", &token))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let body = body_string(resp).await;
+        assert!(body.contains("gmail"));
+        assert!(!body.contains("bank"));
+    }
+
+    #[tokio::test]
+    async fn entry_page_and_field_value() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        add_entry(&state, "alice", "gmail", Some("s3cret")).await;
+        let page = router(state.clone())
+            .oneshot(get_with_cookie("/entry/gmail", &token))
+            .await
+            .unwrap();
+        assert_eq!(page.status(), 200);
+        assert!(body_string(page).await.contains("gmail"));
+        let field = router(state)
+            .oneshot(get_with_cookie("/entry/gmail/field/password", &token))
+            .await
+            .unwrap();
+        assert_eq!(field.status(), 200);
+        assert_eq!(body_string(field).await, "s3cret");
+    }
+
+    #[tokio::test]
+    async fn new_page_renders() {
+        let (_tmp, state) = test_state();
+        init_user(&state, "alice", "m").await;
+        let token = unlock_and_cookie(&state, "alice", "m").await;
+        let resp = router(state)
+            .oneshot(get_with_cookie("/new", &token))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        assert!(body_string(resp).await.contains("New entry"));
+    }
 }
