@@ -1,3 +1,4 @@
+mod client;
 mod input;
 mod output;
 
@@ -42,6 +43,20 @@ impl From<CategoryArg> for pwvault_core::model::Category {
     }
 }
 
+impl CategoryArg {
+    fn wire(self) -> String {
+        match self {
+            CategoryArg::Bank => "bank",
+            CategoryArg::CreditCard => "credit_card",
+            CategoryArg::Brokerage => "brokerage",
+            CategoryArg::Login => "login",
+            CategoryArg::Crypto => "crypto",
+            CategoryArg::Other => "other",
+        }
+        .to_string()
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// List local users.
@@ -62,6 +77,15 @@ enum Command {
         #[arg(long)]
         recovery: bool,
     },
+    /// Unlock a vault in the daemon (persists until idle-timeout or `lock`).
+    Unlock,
+    /// Lock one vault (or all).
+    Lock {
+        #[arg(long)]
+        all: bool,
+    },
+    /// Show unlocked vaults held by the daemon.
+    Status,
     /// List entry names in a vault.
     List {
         #[arg(long)]
@@ -171,6 +195,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 }
                 // --force: replace the existing vault with a fresh migration.
                 store.remove_user(&user)?;
+                // Best-effort: drop any live daemon session for this user so a stale
+                // in-memory vault can't later overwrite the freshly migrated file.
+                // Only talks to an already-running daemon (never spawns one).
+                let _ = client::try_call_daemon(&pwvault_protocol::Request::Lock {
+                    user: Some(user.clone()),
+                });
             }
             let old_pass = input::master_password(cli.password_stdin, "OLD master password: ")?;
             let bytes = std::fs::read(&from)?;
@@ -201,19 +231,55 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Command::List { json } => {
+        Command::Unlock => {
             let user = require_user(&cli.user)?;
             let pass = input::master_password(cli.password_stdin, "Master password: ")?;
-            let unlocked = store()?.unlock(&user, &pass)?;
-            let names = unlocked.vault.names();
-            if json {
-                println!("{}", serde_json::to_string(&names)?);
+            use age::secrecy::ExposeSecret;
+            let resp = client::call_daemon(&pwvault_protocol::Request::Unlock {
+                user: user.clone(),
+                password: pass.expose_secret().to_string(),
+            })?;
+            report(resp, || println!("unlocked '{user}'"))
+        }
+        Command::Lock { all } => {
+            let user = if all {
+                None
             } else {
-                for n in names {
-                    println!("{n}");
+                Some(require_user(&cli.user)?)
+            };
+            let resp = client::call_daemon(&pwvault_protocol::Request::Lock { user })?;
+            report(resp, || println!("locked"))
+        }
+        Command::Status => {
+            let resp = client::call_daemon(&pwvault_protocol::Request::Status)?;
+            if let Some(pwvault_protocol::ResponseData::Status { sessions }) = &resp.data {
+                if sessions.is_empty() {
+                    println!("(no unlocked vaults)");
                 }
+                for s in sessions {
+                    println!("{}  idle {}s  age {}s", s.user, s.idle_secs, s.age_secs);
+                }
+                Ok(())
+            } else {
+                report(resp, || {})
             }
-            Ok(())
+        }
+        Command::List { json } => {
+            let user = require_user(&cli.user)?;
+            let resp = client::call_daemon(&pwvault_protocol::Request::List { user })?;
+            match resp.data {
+                Some(pwvault_protocol::ResponseData::Names { names }) => {
+                    if json {
+                        println!("{}", serde_json::to_string(&names)?);
+                    } else {
+                        for n in names {
+                            println!("{n}");
+                        }
+                    }
+                    Ok(())
+                }
+                _ => report(resp, || {}),
+            }
         }
         Command::Add {
             name,
@@ -225,32 +291,19 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             notes,
         } => {
             let user = require_user(&cli.user)?;
-            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
-            let store = store()?;
-            let mut unlocked = store.unlock(&user, &pass)?;
-            let cat = category
-                .map(Into::into)
-                .unwrap_or(pwvault_core::model::Category::Login);
-            let mut entry = pwvault_core::model::Entry::new(&name, cat);
-            // Prefer flags. When interactive (not --password-stdin) and a flag is omitted,
-            // prompt — using a hidden prompt for the password so it is never echoed.
-            entry.username = match username {
-                Some(u) => Some(u),
-                None if !cli.password_stdin => Some(prompt_line("Username: ")?),
-                None => None,
+            let entry = pwvault_protocol::NewEntry {
+                name: name.clone(),
+                category: category
+                    .map(|c| c.wire())
+                    .unwrap_or_else(|| "login".to_string()),
+                username,
+                password,
+                totp_secret,
+                url,
+                notes,
             };
-            entry.password = match password {
-                Some(p) => Some(p),
-                None if !cli.password_stdin => Some(rpassword::prompt_password("Password: ")?),
-                None => None,
-            };
-            entry.totp_secret = totp_secret;
-            entry.url = url;
-            entry.notes = notes;
-            unlocked.vault.add(entry)?;
-            store.save(&user, &unlocked)?;
-            println!("added '{name}'");
-            Ok(())
+            let resp = client::call_daemon(&pwvault_protocol::Request::Add { user, entry })?;
+            report(resp, || println!("added '{name}'"))
         }
         Command::Get {
             name,
@@ -260,62 +313,64 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             json,
         } => {
             let user = require_user(&cli.user)?;
-            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
-            let unlocked = store()?.unlock(&user, &pass)?;
-            let entry = unlocked
-                .vault
-                .get(&name)
-                .ok_or_else(|| anyhow::anyhow!("entry not found: {name}"))?;
-            if totp {
-                let secret = entry
-                    .totp_secret
-                    .as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("entry has no TOTP secret"))?;
-                println!("{}", pwvault_core::totp::current_code(secret)?);
-            } else if let Some(f) = field {
-                let value = match f.as_str() {
-                    "username" => entry.username.clone().unwrap_or_default(),
-                    "password" => entry.password.clone().unwrap_or_default(),
-                    other => entry
-                        .fields
-                        .iter()
-                        .find(|x| x.label == other)
-                        .map(|x| x.value.clone())
-                        .ok_or_else(|| anyhow::anyhow!("no such field: {other}"))?,
-                };
-                println!("{value}");
-            } else if json {
-                println!("{}", serde_json::to_string(entry)?);
-            } else {
-                println!("name:     {}", entry.name);
-                println!("category: {:?}", entry.category);
-                if let Some(u) = &entry.username {
-                    println!("username: {u}");
+            let resp = client::call_daemon(&pwvault_protocol::Request::Get {
+                user,
+                name: name.clone(),
+                field: field.clone(),
+                totp,
+            })?;
+            match resp.data {
+                Some(pwvault_protocol::ResponseData::Value { value }) => {
+                    // A single field or the TOTP code. Mask only the password field unless --show.
+                    if field.as_deref() == Some("password") {
+                        println!("{}", output::mask(&value, show));
+                    } else {
+                        println!("{value}");
+                    }
+                    Ok(())
                 }
-                if let Some(p) = &entry.password {
-                    println!("password: {}", output::mask(p, show));
+                Some(pwvault_protocol::ResponseData::Entry { entry }) => {
+                    if json {
+                        println!("{}", serde_json::to_string(&entry)?);
+                    } else {
+                        println!(
+                            "name:     {}",
+                            entry.get("name").and_then(|v| v.as_str()).unwrap_or("")
+                        );
+                        if let Some(u) = entry.get("username").and_then(|v| v.as_str()) {
+                            println!("username: {u}");
+                        }
+                        if let Some(p) = entry.get("password").and_then(|v| v.as_str()) {
+                            println!("password: {}", output::mask(p, show));
+                        }
+                    }
+                    Ok(())
                 }
+                _ => report(resp, || {}),
             }
-            Ok(())
         }
         Command::Rm { name } => {
             let user = require_user(&cli.user)?;
-            let pass = input::master_password(cli.password_stdin, "Master password: ")?;
-            let store = store()?;
-            let mut unlocked = store.unlock(&user, &pass)?;
-            unlocked.vault.remove(&name)?;
-            store.save(&user, &unlocked)?;
-            println!("removed '{name}'");
-            Ok(())
+            let resp = client::call_daemon(&pwvault_protocol::Request::Remove {
+                user,
+                name: name.clone(),
+            })?;
+            report(resp, || println!("removed '{name}'"))
         }
     }
 }
 
-fn prompt_line(prompt: &str) -> anyhow::Result<String> {
-    use std::io::Write;
-    print!("{prompt}");
-    std::io::stdout().flush()?;
-    let mut s = String::new();
-    std::io::stdin().read_line(&mut s)?;
-    Ok(s.trim_end_matches(['\n', '\r']).to_string())
+fn report(resp: pwvault_protocol::Response, on_ok: impl FnOnce()) -> anyhow::Result<()> {
+    if resp.ok {
+        on_ok();
+        Ok(())
+    } else {
+        let e = resp
+            .error
+            .unwrap_or_else(|| pwvault_protocol::ProtoError::new("unknown", "unknown error"));
+        if e.key == "locked" {
+            anyhow::bail!("vault locked; run `pw unlock --user <name>`");
+        }
+        anyhow::bail!("{}", e.message)
+    }
 }

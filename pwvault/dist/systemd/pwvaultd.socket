@@ -1,0 +1,10 @@
+[Unit]
+Description=pwvault daemon socket
+
+[Socket]
+ListenStream=%t/pwvault/pwvaultd.sock
+SocketMode=0600
+DirectoryMode=0700
+
+[Install]
+WantedBy=sockets.target

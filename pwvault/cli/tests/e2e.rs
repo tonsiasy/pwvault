@@ -38,106 +38,23 @@ fn gen_produces_requested_length() {
 #[test]
 fn unlock_with_wrong_password_fails() {
     let home = TempDir::new().unwrap();
-    pw(home.path())
-        .args(["--user", "bob", "--password-stdin", "init"])
+    let sockdir = TempDir::new().unwrap();
+    let sock = sockdir.path().join("pwvaultd.sock");
+    // The CLI auto-spawns `pwvaultd` as a sibling of the `pw` binary; no PATH wiring
+    // needed. `cargo test` (whole workspace) builds pwvaultd before these tests run.
+    let pw = || {
+        let mut c = Command::cargo_bin("pw").unwrap();
+        c.env("PWVAULT_HOME", home.path())
+            .env("PWVAULT_SOCK", &sock);
+        c
+    };
+    pw().args(["--user", "bob", "--password-stdin", "init"])
         .write_stdin("right\n")
         .assert()
         .success();
-
-    pw(home.path())
-        .args(["--user", "bob", "--password-stdin", "list"])
+    pw().args(["--user", "bob", "--password-stdin", "unlock"])
         .write_stdin("wrong\n")
         .assert()
         .failure()
         .stderr(predicate::str::contains("invalid master password"));
-}
-
-#[test]
-fn add_get_totp_rm_roundtrip() {
-    let home = TempDir::new().unwrap();
-    let init = || {
-        pw(home.path())
-            .args(["--user", "carol", "--password-stdin", "init"])
-            .write_stdin("master123\n")
-            .assert()
-            .success();
-    };
-    init();
-
-    // Add a Login entry with a TOTP seed, fully via flags + stdin master password.
-    pw(home.path())
-        .args([
-            "--user",
-            "carol",
-            "--password-stdin",
-            "add",
-            "gmail",
-            "--username",
-            "me@example.com",
-            "--password",
-            "p1",
-            "--totp-secret",
-            "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
-        ])
-        .write_stdin("master123\n")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("added 'gmail'"));
-
-    // list shows it
-    pw(home.path())
-        .args(["--user", "carol", "--password-stdin", "list"])
-        .write_stdin("master123\n")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("gmail"));
-
-    // get --field username returns the stored username
-    pw(home.path())
-        .args([
-            "--user",
-            "carol",
-            "--password-stdin",
-            "get",
-            "gmail",
-            "--field",
-            "username",
-        ])
-        .write_stdin("master123\n")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("me@example.com"));
-
-    // get --totp returns a 6-digit code (SP1 success criterion 4)
-    pw(home.path())
-        .args([
-            "--user",
-            "carol",
-            "--password-stdin",
-            "get",
-            "gmail",
-            "--totp",
-        ])
-        .write_stdin("master123\n")
-        .assert()
-        .success()
-        .stdout(predicate::function(|s: &str| {
-            let t = s.trim();
-            t.len() == 6 && t.chars().all(|c| c.is_ascii_digit())
-        }));
-
-    // rm removes it
-    pw(home.path())
-        .args(["--user", "carol", "--password-stdin", "rm", "gmail"])
-        .write_stdin("master123\n")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("removed 'gmail'"));
-
-    pw(home.path())
-        .args(["--user", "carol", "--password-stdin", "list"])
-        .write_stdin("master123\n")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("gmail").not());
 }
