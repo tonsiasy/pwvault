@@ -1,0 +1,28 @@
+[Unit]
+Description=pwvault session daemon
+Requires=pwvaultd.socket
+After=pwvaultd.socket
+
+[Service]
+Type=simple
+ExecStart=%h/.cargo/bin/pwvaultd --systemd
+Environment=PWVAULT_HTTP_ADDR=127.0.0.1:7177
+Environment=PWVAULT_IDLE_SECS=900
+KillSignal=SIGTERM
+TimeoutStopSec=5
+
+# --- Hardening (validated live on the Pi; any directive that blocks startup is trimmed) ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.config/pwvault
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=default.target
