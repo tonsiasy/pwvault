@@ -116,8 +116,6 @@ pub async fn require_session(
 }
 
 /// Verify a CSRF token from a form field or the `HX-CSRF` header.
-// Called by mutating handlers starting Task 7/8.
-#[allow(dead_code)]
 pub fn csrf_ok(expected: &str, provided: Option<&str>) -> bool {
     provided.map(|p| p == expected).unwrap_or(false)
 }

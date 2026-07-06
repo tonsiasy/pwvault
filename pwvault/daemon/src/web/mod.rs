@@ -20,8 +20,6 @@ pub struct WebState {
 }
 
 impl WebState {
-    // Called from main.rs in Task 9 (and by the test_state helper below).
-    #[allow(dead_code)]
     pub fn new(app: Arc<AppState>) -> Self {
         Self {
             app,
@@ -69,8 +67,6 @@ pub fn router(state: WebState) -> Router {
 }
 
 /// Serve the web UI. Refuses any non-loopback bind address.
-// Called from main.rs in Task 9.
-#[allow(dead_code)]
 pub async fn serve(addr: SocketAddr, state: WebState) -> anyhow::Result<()> {
     if !addr.ip().is_loopback() {
         anyhow::bail!("refusing to bind non-loopback address {addr}; the web UI is loopback-only");

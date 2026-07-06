@@ -52,3 +52,14 @@ Override the root with `PWVAULT_HOME`.
 
 SP2 daemon · SP3 web UI · SP4 Raspberry Pi packaging · SP5 Cloudflare R2 backup/restore.
 See `../docs/superpowers/specs/2026-07-05-pwvault-core-cli-migration-design.md`.
+
+## Web UI (SP3)
+
+Set `PWVAULT_HTTP_ADDR` to serve a loopback web UI from the daemon:
+
+    PWVAULT_HTTP_ADDR=127.0.0.1:7177 pwvaultd    # or via the systemd unit
+
+Then browse to http://127.0.0.1:7177 (over an SSH tunnel or Tailscale for remote
+access — the server refuses to bind non-loopback addresses and uses no TLS on the
+loopback hop). Log in with your username + master password; the browser shares the
+same unlocked session and 15-minute idle auto-lock as the CLI. `lock` logs out.

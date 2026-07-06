@@ -1,25 +1,15 @@
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use pwvault_core::vault::VaultStore;
 use pwvault_protocol::{read_frame, write_frame, ProtoError, Request, Response};
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::dispatch::{handle_request, AppState};
 use crate::peer::peer_is_owner;
-use crate::session::SessionStore;
 
 const AUTO_LOCK_TICK: Duration = Duration::from_secs(30);
-
-fn idle_timeout() -> Duration {
-    let secs = std::env::var("PWVAULT_IDLE_SECS")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(900);
-    Duration::from_secs(secs)
-}
 
 /// Acquire a listener: prefer a systemd socket-activated fd; else bind our own
 /// (creating the parent dir `0700` and the socket `0600`, replacing a stale socket).
@@ -48,11 +38,7 @@ fn acquire_listener() -> anyhow::Result<UnixListener> {
 }
 
 /// Run the daemon until the process is terminated.
-pub async fn run() -> anyhow::Result<()> {
-    let state = Arc::new(AppState {
-        store: VaultStore::open_default()?,
-        sessions: Mutex::new(SessionStore::new(idle_timeout())),
-    });
+pub async fn run(state: Arc<AppState>) -> anyhow::Result<()> {
     let listener = acquire_listener()?;
 
     // Background auto-lock sweeper.
