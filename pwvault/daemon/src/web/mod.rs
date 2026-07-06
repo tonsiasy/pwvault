@@ -49,6 +49,7 @@ pub async fn dispatch(app: &Arc<AppState>, req: Request) -> Response {
 pub fn router(state: WebState) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
+        .route("/static/*path", get(assets::serve_static))
         .with_state(state)
 }
 
@@ -80,6 +81,9 @@ pub(crate) fn test_state() -> (tempfile::TempDir, WebState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::Body;
+    use axum::http::Request as HttpRequest;
+    use tower::ServiceExt;
 
     #[tokio::test]
     async fn refuses_non_loopback_bind() {
@@ -87,5 +91,27 @@ mod tests {
         let addr: SocketAddr = "8.8.8.8:0".parse().unwrap();
         let err = serve(addr, state).await.unwrap_err();
         assert!(err.to_string().contains("loopback-only"));
+    }
+
+    #[tokio::test]
+    async fn serves_app_css() {
+        let (_tmp, state) = test_state();
+        let resp = router(state)
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/static/app.css")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        let ct = resp
+            .headers()
+            .get("content-type")
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(ct.contains("text/css"));
     }
 }
