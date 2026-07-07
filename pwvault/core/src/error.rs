@@ -22,6 +22,8 @@ pub enum Error {
     Io(#[from] std::io::Error),
     #[error("crypto error: {0}")]
     Age(String),
+    #[error("backup error: {0}")]
+    Backup(String),
 }
 
 #[cfg(test)]

@@ -28,6 +28,7 @@ fn proto_err(e: pwvault_core::Error) -> ProtoError {
         E::Migration(_) => "migration",
         E::Io(_) => "io",
         E::Age(_) => "crypto",
+        E::Backup(_) => "backup",
     };
     ProtoError::new(key, e.to_string())
 }
