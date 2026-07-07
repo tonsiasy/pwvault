@@ -7,9 +7,9 @@ use crate::crypto::{self, Identity};
 use crate::error::Error;
 use crate::model::Vault;
 
-const IDENTITY_FILE: &str = "identity.age";
-const RECIPIENTS_FILE: &str = "recipients.txt";
-const VAULT_FILE: &str = "vault.age";
+pub(crate) const IDENTITY_FILE: &str = "identity.age";
+pub(crate) const RECIPIENTS_FILE: &str = "recipients.txt";
+pub(crate) const VAULT_FILE: &str = "vault.age";
 
 /// Filesystem-backed store rooted at a config directory (e.g. `~/.config/pwvault`).
 pub struct VaultStore {
@@ -32,7 +32,7 @@ impl VaultStore {
         Ok(Self::new(crate::paths::default_root()?))
     }
 
-    fn user_dir(&self, user: &str) -> PathBuf {
+    pub(crate) fn user_dir(&self, user: &str) -> PathBuf {
         self.root.join("users").join(user)
     }
 
@@ -160,7 +160,7 @@ impl UnlockedVault {
 }
 
 /// Write bytes atomically (temp file in same dir + rename) with `0600` perms on unix.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let dir = path
         .parent()
         .ok_or_else(|| Error::Corrupt("no parent dir".into()))?;

@@ -1,4 +1,5 @@
 //! pwvault core library (SP1).
+pub mod backup;
 pub mod crypto;
 pub mod error;
 pub mod migrate;
