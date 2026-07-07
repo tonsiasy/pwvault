@@ -142,6 +142,31 @@ pub fn restore_user(
     Ok(ts)
 }
 
+/// Result of backing up one user within a bulk backup.
+pub struct UserBackupResult {
+    pub user: String,
+    pub result: Result<BackupSummary, Error>,
+}
+
+/// Back up every on-disk user under `timestamp`. Per-user failures are captured
+/// (one bad vault does not abort the rest); only a failure to *list* users is
+/// returned as `Err`. Used by the daemon's scheduled auto-backup.
+pub fn backup_all_users(
+    store: &VaultStore,
+    backend: &dyn BackupBackend,
+    timestamp: &str,
+    keep: usize,
+) -> Result<Vec<UserBackupResult>, Error> {
+    let users = store.list_users()?;
+    Ok(users
+        .into_iter()
+        .map(|user| {
+            let result = backup_user(store, &user, backend, timestamp, keep);
+            UserBackupResult { user, result }
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +308,23 @@ mod tests {
             list_backups(&be, "alice").unwrap(),
             vec!["2026-07-07T10-00-00Z"]
         );
+    }
+
+    #[test]
+    fn backup_all_users_backs_up_every_user() {
+        let root = tempfile::TempDir::new().unwrap();
+        init_vault(root.path(), "alice");
+        init_vault(root.path(), "bob");
+        let store = VaultStore::new(root.path());
+        let be = FakeBackend::default();
+        let results = backup_all_users(&store, &be, "2026-07-07T10-00-00Z", 30).unwrap();
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|r| r.result.is_ok()));
+        let mut users: Vec<&str> = results.iter().map(|r| r.user.as_str()).collect();
+        users.sort();
+        assert_eq!(users, vec!["alice", "bob"]);
+        assert_eq!(list_backups(&be, "alice").unwrap().len(), 1);
+        assert_eq!(list_backups(&be, "bob").unwrap().len(), 1);
     }
 
     #[test]

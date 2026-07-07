@@ -83,3 +83,8 @@ Use a **scoped R2 API token** limited to that bucket. Then:
 
 Only the age-encrypted files are uploaded — R2 never sees your master password or any
 plaintext. The config holds R2 credentials only; keep it out of the vault directory.
+
+**Scheduled auto-backup (daemon):** set `PWVAULT_BACKUP_INTERVAL_SECS` (and optionally
+`PWVAULT_BACKUP_KEEP`, default 30) and `pwvaultd` backs up every on-disk vault to R2 on
+that interval — no unlock needed (it uploads ciphertext). Unset ⇒ disabled. A missing
+`backup.toml` or an R2 error is logged and skipped; the daemon never crashes.

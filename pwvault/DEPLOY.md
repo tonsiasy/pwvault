@@ -68,5 +68,9 @@ Alternatively, create a fresh vault on the Pi: `ssh pi-hc` then
 
 `pw backup` / `pw restore` push the encrypted vault to Cloudflare R2. See the
 "Backup / restore" section of README.md. On the Pi, put `backup.toml` at
-`~/.config/pwvault/backup.toml` and run `pw --user <name> backup` (e.g. from cron
-or a systemd timer — a scheduled/daemon-driven backup is a planned follow-up).
+`~/.config/pwvault/backup.toml`.
+
+For hands-off backups, let the daemon do it: uncomment the
+`PWVAULT_BACKUP_INTERVAL_SECS`/`PWVAULT_BACKUP_KEEP` lines in
+`deploy/systemd/pwvaultd.service` (e.g. `86400` for daily), redeploy, and `pwvaultd`
+backs up every vault on that interval. Or run `pw --user <name> backup` manually / from cron.

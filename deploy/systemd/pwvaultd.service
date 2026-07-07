@@ -8,6 +8,10 @@ Type=simple
 ExecStart=%h/.cargo/bin/pwvaultd --systemd
 Environment=PWVAULT_HTTP_ADDR=127.0.0.1:7177
 Environment=PWVAULT_IDLE_SECS=900
+# Optional scheduled auto-backup to R2 (needs ~/.config/pwvault/backup.toml).
+# Uncomment to back up all vaults every N seconds (86400 = daily), keeping the newest K.
+# Environment=PWVAULT_BACKUP_INTERVAL_SECS=86400
+# Environment=PWVAULT_BACKUP_KEEP=30
 KillSignal=SIGTERM
 TimeoutStopSec=5
 

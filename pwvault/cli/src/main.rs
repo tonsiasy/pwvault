@@ -1,7 +1,8 @@
-mod backup;
 mod client;
 mod input;
 mod output;
+
+use pwvault_backup as backup;
 
 use clap::{Parser, Subcommand};
 

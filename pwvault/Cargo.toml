@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "protocol", "daemon", "cli"]
+members = ["core", "protocol", "backup", "daemon", "cli"]
 
 [workspace.package]
 edition = "2021"

@@ -1,3 +1,4 @@
+mod autobackup;
 mod dispatch;
 mod peer;
 mod server;
@@ -20,6 +21,12 @@ async fn main() -> anyhow::Result<()> {
         store: pwvault_core::vault::VaultStore::open_default()?,
         sessions: Mutex::new(session::SessionStore::new(Duration::from_secs(idle))),
     });
+
+    // Optional scheduled auto-backup to R2 (PWVAULT_BACKUP_INTERVAL_SECS).
+    if let Some(interval) = autobackup::interval_from_env() {
+        let bstate = state.clone();
+        tokio::spawn(async move { autobackup::run(bstate, interval).await });
+    }
 
     let http = std::env::var("PWVAULT_HTTP_ADDR").ok();
     let unix = server::run(state.clone());
