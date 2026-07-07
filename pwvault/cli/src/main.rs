@@ -1,3 +1,4 @@
+mod backup;
 mod client;
 mod input;
 mod output;
@@ -121,6 +122,20 @@ enum Command {
     },
     /// Remove an entry.
     Rm { name: String },
+    /// Back up a user's vault to Cloudflare R2 (keeps the newest --keep backups).
+    Backup {
+        #[arg(long, default_value_t = 30)]
+        keep: usize,
+    },
+    /// Restore a user's vault from Cloudflare R2.
+    Restore {
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        timestamp: Option<String>,
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(clap::Args)]
@@ -356,6 +371,47 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 name: name.clone(),
             })?;
             report(resp, || println!("removed '{name}'"))
+        }
+        Command::Backup { keep } => {
+            let user = require_user(&cli.user)?;
+            let store = store()?;
+            let backend = backup::R2Backend::from_config()?;
+            let ts = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%SZ").to_string();
+            let summary = pwvault_core::backup::backup_user(&store, &user, &backend, &ts, keep)?;
+            println!("backed up '{user}' at {}", summary.timestamp);
+            if summary.pruned > 0 {
+                println!("pruned {} old backup(s), keeping {keep}", summary.pruned);
+            }
+            Ok(())
+        }
+        Command::Restore {
+            list,
+            timestamp,
+            force,
+        } => {
+            let user = require_user(&cli.user)?;
+            let store = store()?;
+            let backend = backup::R2Backend::from_config()?;
+            if list {
+                let timestamps = pwvault_core::backup::list_backups(&backend, &user)?;
+                if timestamps.is_empty() {
+                    println!("(no backups for '{user}')");
+                }
+                for t in timestamps {
+                    println!("{t}");
+                }
+                return Ok(());
+            }
+            let ts = pwvault_core::backup::restore_user(
+                &store,
+                &user,
+                &backend,
+                timestamp.as_deref(),
+                force,
+            )?;
+            println!("restored '{user}' from {ts}");
+            println!("unlock it with `pw --user {user} unlock` (or via the web UI) to verify");
+            Ok(())
         }
     }
 }
