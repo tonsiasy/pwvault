@@ -30,6 +30,22 @@ fn object_key(user: &str, ts: &str, file: &str) -> String {
     format!("pwvault/{user}/{ts}/{file}")
 }
 
+/// Reject user names that could escape the vault directory or the object prefix
+/// (path traversal via `../`, separators, etc.).
+fn validate_user(user: &str) -> Result<(), Error> {
+    let ok = !user.is_empty()
+        && user != "."
+        && user != ".."
+        && user
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Backup(format!("invalid user name: {user:?}")))
+    }
+}
+
 /// Upload the user's vault files under `timestamp`, then prune to the newest `keep`.
 pub fn backup_user(
     store: &VaultStore,
@@ -38,6 +54,9 @@ pub fn backup_user(
     timestamp: &str,
     keep: usize,
 ) -> Result<BackupSummary, Error> {
+    validate_user(user)?;
+    // Never prune below 1: keep=0 would delete the backup we just uploaded.
+    let keep = keep.max(1);
     let dir = store.user_dir(user);
     if !dir.join(VAULT_FILE).exists() {
         return Err(Error::VaultNotFound(user.to_string()));
@@ -96,6 +115,7 @@ pub fn restore_user(
     timestamp: Option<&str>,
     force: bool,
 ) -> Result<String, Error> {
+    validate_user(user)?;
     let dir = store.user_dir(user);
     if dir.join(VAULT_FILE).exists() && !force {
         return Err(Error::VaultExists(user.to_string()));
@@ -108,6 +128,13 @@ pub fn restore_user(
             .ok_or_else(|| Error::Backup(format!("no backups found for user '{user}'")))?,
     };
     std::fs::create_dir_all(&dir)?;
+    // Harden the recreated dir to 0700, matching VaultStore::init (write_atomic
+    // already sets each file to 0600).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    }
     for file in BACKUP_FILES {
         let bytes = backend.get(&object_key(user, &ts, file))?;
         write_atomic(&dir.join(file), &bytes)?;
@@ -242,5 +269,34 @@ mod tests {
         let dst = tempfile::TempDir::new().unwrap();
         let dst_store = VaultStore::new(dst.path());
         assert!(restore_user(&dst_store, "alice", &be, Some("nope"), false).is_err());
+    }
+
+    #[test]
+    fn keep_zero_retains_current_backup() {
+        let root = tempfile::TempDir::new().unwrap();
+        init_vault(root.path(), "alice");
+        let store = VaultStore::new(root.path());
+        let be = FakeBackend::default();
+        backup_user(&store, "alice", &be, "2026-07-07T10-00-00Z", 0).unwrap();
+        // keep=0 is clamped to 1: the just-uploaded backup survives.
+        assert_eq!(
+            list_backups(&be, "alice").unwrap(),
+            vec!["2026-07-07T10-00-00Z"]
+        );
+    }
+
+    #[test]
+    fn invalid_user_rejected() {
+        let root = tempfile::TempDir::new().unwrap();
+        let store = VaultStore::new(root.path());
+        let be = FakeBackend::default();
+        assert!(matches!(
+            backup_user(&store, "../evil", &be, "ts", 3),
+            Err(Error::Backup(_))
+        ));
+        assert!(matches!(
+            restore_user(&store, "a/b", &be, None, true),
+            Err(Error::Backup(_))
+        ));
     }
 }

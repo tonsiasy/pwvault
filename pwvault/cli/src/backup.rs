@@ -31,13 +31,27 @@ fn config_path() -> PathBuf {
 /// Load `~/.config/pwvault/backup.toml` (env vars override individual fields).
 fn load_config() -> anyhow::Result<R2Config> {
     let path = config_path();
+    // Refuse group/world-accessible R2 credentials on unix.
+    #[cfg(unix)]
+    if let Ok(meta) = std::fs::metadata(&path) {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o077 != 0 {
+            anyhow::bail!(
+                "{} is group/world-accessible; run: chmod 600 {}",
+                path.display(),
+                path.display()
+            );
+        }
+    }
     let text = std::fs::read_to_string(&path).map_err(|_| {
         anyhow::anyhow!(
             "no backup config at {} — create it with an [r2] section",
             path.display()
         )
     })?;
-    let mut cfg: Config = toml::from_str(&text)?;
+    // Generic error: never echo the (possibly secret-bearing) offending line.
+    let mut cfg: Config = toml::from_str(&text)
+        .map_err(|_| anyhow::anyhow!("backup.toml is malformed (check the [r2] section)"))?;
     if let Ok(v) = std::env::var("PWVAULT_R2_ACCESS_KEY_ID") {
         cfg.r2.access_key_id = v;
     }

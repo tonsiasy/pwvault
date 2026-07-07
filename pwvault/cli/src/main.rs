@@ -163,8 +163,19 @@ fn store() -> anyhow::Result<pwvault_core::vault::VaultStore> {
 }
 
 fn require_user(user: &Option<String>) -> anyhow::Result<String> {
-    user.clone()
-        .ok_or_else(|| anyhow::anyhow!("--user is required for this command"))
+    let u = user
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("--user is required for this command"))?;
+    // Guard against path traversal: the name becomes a directory + object-key segment.
+    let valid = !u.is_empty()
+        && u != "."
+        && u != ".."
+        && u.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if !valid {
+        anyhow::bail!("invalid --user '{u}' (use letters, digits, '.', '_', '-')");
+    }
+    Ok(u)
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
