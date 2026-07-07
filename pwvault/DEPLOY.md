@@ -63,3 +63,10 @@ Alternatively, create a fresh vault on the Pi: `ssh pi-hc` then
   never pre-rendered into the page.
 - The service runs hardened (`ProtectSystem=strict`, `NoNewPrivileges`, a syscall
   filter, restricted address families) as your user account — no root.
+
+## Backups
+
+`pw backup` / `pw restore` push the encrypted vault to Cloudflare R2. See the
+"Backup / restore" section of README.md. On the Pi, put `backup.toml` at
+`~/.config/pwvault/backup.toml` and run `pw --user <name> backup` (e.g. from cron
+or a systemd timer — a scheduled/daemon-driven backup is a planned follow-up).

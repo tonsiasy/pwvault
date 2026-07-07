@@ -63,3 +63,23 @@ Then browse to http://127.0.0.1:7177 (over an SSH tunnel or Tailscale for remote
 access — the server refuses to bind non-loopback addresses and uses no TLS on the
 loopback hop). Log in with your username + master password; the browser shares the
 same unlocked session and 15-minute idle auto-lock as the CLI. `lock` logs out.
+
+## Backup / restore (SP5)
+
+Configure R2 credentials once in `~/.config/pwvault/backup.toml` (chmod 0600):
+
+    [r2]
+    account_id = "<cloudflare-account-id>"
+    access_key_id = "<r2-token-access-key>"
+    secret_access_key = "<r2-token-secret>"
+    bucket = "pwvault-backup"
+
+Use a **scoped R2 API token** limited to that bucket. Then:
+
+    pw --user <name> backup [--keep 30]          # upload a timestamped backup, prune old ones
+    pw --user <name> restore --list              # list available backups (newest first)
+    pw --user <name> restore [--timestamp <ts>]  # download latest (or a specific) backup
+    pw --user <name> restore --force             # overwrite an existing local vault
+
+Only the age-encrypted files are uploaded — R2 never sees your master password or any
+plaintext. The config holds R2 credentials only; keep it out of the vault directory.
