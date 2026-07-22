@@ -7,12 +7,19 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."   # repo root
 
 # 1. Ensure the Rust toolchain (user-level, no sudo).
+# Pick up an already-installed user toolchain first: non-interactive ssh has no
+# ~/.cargo/bin on PATH, and without this the check below reinstalls rustup.
+# shellcheck disable=SC1091
+[ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env"
+# rustup/toolchain downloads go through a mainland-friendly mirror by default.
+export RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://rsproxy.cn}"
+export RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-https://rsproxy.cn/rustup}"
 if ! command -v cargo >/dev/null 2>&1; then
   echo "==> installing rustup (user-level)"
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+  # shellcheck disable=SC1091
+  source "$HOME/.cargo/env"
 fi
-# shellcheck disable=SC1091
-source "$HOME/.cargo/env"
 
 # 2. Build + install both binaries into ~/.cargo/bin.
 echo "==> cargo install (first run compiles the whole tree; can take a few minutes)"
