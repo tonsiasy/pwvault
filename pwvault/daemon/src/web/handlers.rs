@@ -75,6 +75,25 @@ use crate::web::auth::CurrentUser;
 pub struct EntryRow {
     pub name: String,
     pub category: String,
+    pub label: String,
+    pub initial: String,
+}
+
+/// Human-facing category label: "credit_card" → "credit card".
+fn category_label(category: &str) -> String {
+    category.replace('_', " ")
+}
+
+/// Uppercased first character of a name, for the monogram tile.
+fn initial_of(name: &str) -> String {
+    name.chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_else(|| "•".to_string())
+}
+
+fn json_str(entry: &serde_json::Value, key: &str) -> Option<String> {
+    entry.get(key).and_then(|v| v.as_str()).map(str::to_string)
 }
 
 #[derive(Template)]
@@ -105,18 +124,41 @@ async fn rows_for(state: &WebState, user: &str, filter: Option<&str>) -> Vec<Ent
         Some(ResponseData::Names { names }) => names,
         _ => Vec::new(),
     };
-    names
+    let names: Vec<String> = names
         .into_iter()
         .filter(|n| {
             filter
                 .map(|f| n.to_lowercase().contains(&f.to_lowercase()))
                 .unwrap_or(true)
         })
-        .map(|name| EntryRow {
+        .collect();
+    // One in-process Get per row to surface the category on the list page.
+    let mut rows = Vec::with_capacity(names.len());
+    for name in names {
+        let resp = dispatch(
+            &state.app,
+            Request::Get {
+                user: user.to_string(),
+                name: name.clone(),
+                field: None,
+                totp: false,
+            },
+        )
+        .await;
+        let category = match resp.data {
+            Some(ResponseData::Entry { entry }) => {
+                json_str(&entry, "category").unwrap_or_else(|| "other".to_string())
+            }
+            _ => "other".to_string(),
+        };
+        rows.push(EntryRow {
+            label: category_label(&category),
+            initial: initial_of(&name),
             name,
-            category: String::new(),
-        })
-        .collect()
+            category,
+        });
+    }
+    rows
 }
 
 pub async fn list_page(
@@ -155,7 +197,13 @@ use axum::http::StatusCode;
 #[template(path = "entry.html")]
 struct EntryTemplate {
     user: String,
+    csrf: String,
     name: String,
+    category: String,
+    label: String,
+    initial: String,
+    url: Option<String>,
+    notes: Option<String>,
     has_username: bool,
     has_password: bool,
     has_totp: bool,
@@ -181,14 +229,23 @@ pub async fn entry_page(
     )
     .await;
     match resp.data {
-        Some(ResponseData::Entry { entry }) => render(EntryTemplate {
-            user: cur.user,
-            name,
-            has_username: json_has(&entry, "username"),
-            has_password: json_has(&entry, "password"),
-            has_totp: json_has(&entry, "totp_secret"),
-        })
-        .into_response(),
+        Some(ResponseData::Entry { entry }) => {
+            let category = json_str(&entry, "category").unwrap_or_else(|| "other".to_string());
+            render(EntryTemplate {
+                user: cur.user,
+                csrf: cur.csrf,
+                label: category_label(&category),
+                initial: initial_of(&name),
+                category,
+                url: json_str(&entry, "url"),
+                notes: json_str(&entry, "notes"),
+                name,
+                has_username: json_has(&entry, "username"),
+                has_password: json_has(&entry, "password"),
+                has_totp: json_has(&entry, "totp_secret"),
+            })
+            .into_response()
+        }
         _ => (StatusCode::NOT_FOUND, "entry not found").into_response(),
     }
 }

@@ -1,13 +1,19 @@
 {% extends "base.html" %}
 {% block body %}
-<main>
-  <div class="brand">pwvault</div>
-  <p class="muted">Unlock a vault.</p>
-  {% if let Some(msg) = error %}<p style="color:var(--danger)">{{ msg }}</p>{% endif %}
-  <form method="post" action="/login">
-    <div class="field"><label>User</label><input name="user" autofocus required></div>
-    <div class="field"><label>Master password</label><input name="password" type="password" required></div>
-    <div class="field"><button class="primary" type="submit">Unlock</button></div>
-  </form>
-</main>
+<div class="auth-wrap">
+  <div class="auth">
+    <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></svg></div>
+    <h1>Unlock <span class="wordmark">pwvault</span></h1>
+    <p class="sub">Enter your master password to open your vault.</p>
+    {% if let Some(msg) = error %}
+    <div class="banner"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>{{ msg }}</div>
+    {% endif %}
+    <form method="post" action="/login">
+      <div class="field"><label for="f-user">User</label><input id="f-user" name="user" autofocus required autocomplete="username" spellcheck="false"></div>
+      <div class="field"><label for="f-pass">Master password</label><input id="f-pass" name="password" type="password" required autocomplete="current-password"></div>
+      <div class="form-actions"><button class="btn primary block" type="submit">Unlock</button></div>
+    </form>
+    <p class="auth-foot">Self-hosted · encrypted at rest · offline</p>
+  </div>
+</div>
 {% endblock %}

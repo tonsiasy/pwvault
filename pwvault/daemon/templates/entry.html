@@ -1,49 +1,149 @@
 {% extends "base.html" %}
 {% block body %}
-<div class="topbar"><span class="brand"><a href="/">pwvault</a></span><span class="muted">{{ user }}</span></div>
+{% include "_topbar.html" %}
 <main id="entry" data-name="{{ name }}">
-  <h2>{{ name }}</h2>
-  {% if has_username %}<div class="field"><label>Username</label>
-    <div class="row"><span class="name" id="v-username">click to reveal</span>
-      <button class="iconbtn" data-reveal="username">show</button>
-      <button class="iconbtn" data-copy="username">copy</button></div></div>{% endif %}
-  {% if has_password %}<div class="field"><label>Password</label>
-    <div class="row"><span class="name" id="v-password">click to reveal</span>
-      <button class="iconbtn" data-reveal="password">show</button>
-      <button class="iconbtn" data-copy="password">copy</button></div></div>{% endif %}
-  {% if has_totp %}<div class="field"><label>TOTP</label>
-    <div class="row"><span class="name" id="v-totp">…</span></div></div>{% endif %}
-  <p><a href="/">← back</a></p>
+  <a class="backlink" href="/"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>All items</a>
+  <div class="page-head" data-cat="{{ category }}">
+    <span class="tile lg" aria-hidden="true">{{ initial }}</span>
+    <div>
+      <h1>{{ name }}</h1>
+      <div class="sub">
+        <span class="pill">{{ label }}</span>
+        {% if let Some(u) = url %}
+          {% if u.starts_with("http://") || u.starts_with("https://") %}
+          <a class="urllink" href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ u }}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+          {% else %}<span class="urllink">{{ u }}</span>{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    {% if has_username %}
+    <div class="fieldrow">
+      <div class="meta">
+        <span class="label">Username</span>
+        <span class="value hidden-value" id="v-username">••••••••••</span>
+      </div>
+      <span class="actions">
+        <button class="btn ghost sm" data-reveal="username"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Show</span></button>
+        <button class="btn ghost sm" data-copy="username"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="lbl">Copy</span></button>
+      </span>
+    </div>
+    {% endif %}
+    {% if has_password %}
+    <div class="fieldrow">
+      <div class="meta">
+        <span class="label">Password</span>
+        <span class="value hidden-value" id="v-password">••••••••••</span>
+      </div>
+      <span class="actions">
+        <button class="btn ghost sm" data-reveal="password"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Show</span></button>
+        <button class="btn ghost sm" data-copy="password"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="lbl">Copy</span></button>
+      </span>
+    </div>
+    {% endif %}
+    {% if has_totp %}
+    <div class="fieldrow">
+      <div class="meta">
+        <span class="label">One-time password</span>
+        <span class="value totp-code" id="v-totp">··· ···</span>
+      </div>
+      <svg class="ring" id="totp-ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="10"/><circle class="arc" cx="12" cy="12" r="10"/></svg>
+      <span class="actions">
+        <button class="btn ghost sm" data-copy-totp><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span class="lbl">Copy</span></button>
+      </span>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if let Some(n) = notes %}
+  <div class="panel notecard"><span class="label">Notes</span>{{ n }}</div>
+  {% endif %}
 </main>
-<div id="t" class="toast"></div>
+<div id="t" class="toast"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span id="t-msg">Copied to clipboard</span></div>
 <script>
 // Secrets are set via textContent (inert — never parsed as HTML), and the entry
 // name comes from a data attribute + encodeURIComponent, so no untrusted value is
 // ever interpolated into HTML or JS source.
 (function () {
+  var DOTS = '••••••••••';
   var name = document.getElementById('entry').dataset.name;
   function fieldUrl(f) { return '/entry/' + encodeURIComponent(name) + '/field/' + encodeURIComponent(f); }
-  function toast(m) { var t = document.getElementById('t'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 1200); }
+  function toast() {
+    var t = document.getElementById('t');
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 1400);
+  }
+  function copied(b) {
+    var lbl = b.querySelector('.lbl');
+    b.classList.add('copied');
+    lbl.textContent = 'Copied';
+    setTimeout(function () { b.classList.remove('copied'); lbl.textContent = 'Copy'; }, 1400);
+    toast();
+  }
   document.querySelectorAll('[data-reveal]').forEach(function (b) {
     b.addEventListener('click', async function () {
       var f = b.getAttribute('data-reveal');
+      var el = document.getElementById('v-' + f);
+      var lbl = b.querySelector('.lbl');
+      if (b.dataset.shown === '1') {
+        el.textContent = DOTS;
+        el.classList.add('hidden-value');
+        el.classList.remove('revealed');
+        b.dataset.shown = '';
+        lbl.textContent = 'Show';
+        return;
+      }
       var r = await fetch(fieldUrl(f));
-      document.getElementById('v-' + f).textContent = await r.text();
+      el.textContent = await r.text();
+      el.classList.remove('hidden-value');
+      el.classList.add('revealed');
+      b.dataset.shown = '1';
+      lbl.textContent = 'Hide';
     });
   });
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', async function () {
-      var f = b.getAttribute('data-copy');
-      var r = await fetch(fieldUrl(f));
-      navigator.clipboard.writeText((await r.text()).trim());
-      toast('copied');
+      var r = await fetch(fieldUrl(b.getAttribute('data-copy')));
+      await navigator.clipboard.writeText((await r.text()).trim());
+      copied(b);
     });
   });
-  var totp = document.getElementById('v-totp');
-  if (totp) {
-    async function refresh() { var r = await fetch('/entry/' + encodeURIComponent(name) + '/totp'); totp.textContent = await r.text(); }
-    refresh();
-    setInterval(refresh, 30000);
+
+  var totpEl = document.getElementById('v-totp');
+  if (totpEl) {
+    var ring = document.getElementById('totp-ring');
+    var secs = 0;
+    var dead = false;
+    function parse(text) { return text.match(/^(\S+) \((\d+)s\)$/); }
+    function paint() {
+      ring.style.setProperty('--p', Math.max(secs, 0) / 30);
+      ring.classList.toggle('low', secs <= 5);
+    }
+    async function refreshTotp() {
+      var r = await fetch('/entry/' + encodeURIComponent(name) + '/totp');
+      if (!r.ok) { dead = true; totpEl.textContent = 'unavailable'; return; }
+      var m = parse(await r.text());
+      if (!m) return;
+      var code = m[1];
+      secs = +m[2];
+      totpEl.textContent = code.length === 6 ? code.slice(0, 3) + ' ' + code.slice(3) : code;
+      paint();
+    }
+    refreshTotp();
+    setInterval(function () {
+      if (dead) return;
+      secs -= 1;
+      if (secs <= 0) { refreshTotp(); } else { paint(); }
+    }, 1000);
+    var cb = document.querySelector('[data-copy-totp]');
+    if (cb) cb.addEventListener('click', async function () {
+      var r = await fetch('/entry/' + encodeURIComponent(name) + '/totp');
+      var m = parse(await r.text());
+      if (m) { await navigator.clipboard.writeText(m[1]); copied(cb); }
+    });
   }
 })();
 </script>

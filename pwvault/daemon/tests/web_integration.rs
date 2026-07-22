@@ -47,7 +47,7 @@ async fn http_login_page_is_served_on_loopback() {
         "expected 200, got: {}",
         &resp[..resp.len().min(80)]
     );
-    assert!(resp.contains("Unlock a vault"));
+    assert!(resp.contains("Enter your master password"));
 
     child.kill().unwrap();
     child.wait().unwrap();

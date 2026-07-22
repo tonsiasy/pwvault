@@ -514,7 +514,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), 200);
-        assert!(body_string(resp).await.contains("Unlock a vault"));
+        assert!(body_string(resp)
+            .await
+            .contains("Enter your master password"));
     }
 
     #[tokio::test]
@@ -613,7 +615,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), 200);
-        assert!(body_string(resp).await.contains("New entry"));
+        assert!(body_string(resp).await.contains("New item"));
     }
 
     #[tokio::test]

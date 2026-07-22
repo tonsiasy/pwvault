@@ -1,24 +1,45 @@
 {% extends "base.html" %}
 {% block body %}
-<div class="topbar"><span class="brand"><a href="/">pwvault</a></span><span class="muted">{{ user }}</span></div>
+{% include "_topbar.html" %}
 <main>
-  <h2>New entry</h2>
-  <form method="post" action="/new">
+  <a class="backlink" href="/"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>All items</a>
+  <div class="page-head">
+    <div>
+      <h1>New item</h1>
+      <div class="sub">Everything is encrypted before it touches disk.</div>
+    </div>
+  </div>
+  <form method="post" action="/new" class="panel formcard">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="field"><label>Name</label><input name="name" required></div>
-    <div class="field"><label>Category</label>
-      <select name="category">
-        <option>login</option><option>bank</option><option>credit_card</option>
-        <option>brokerage</option><option>crypto</option><option>other</option>
-      </select></div>
-    <div class="field"><label>Username</label><input name="username"></div>
-    <div class="field"><label>Password</label>
-      <div class="searchbar"><input name="password" id="pwfield">
-        <button type="button" hx-get="/generate?length=24&symbols=true" hx-target="#pwfield" hx-swap="outerHTML">generate</button></div></div>
-    <div class="field"><label>TOTP secret (base32)</label><input name="totp_secret"></div>
-    <div class="field"><label>URL</label><input name="url"></div>
-    <div class="field"><label>Notes</label><textarea name="notes"></textarea></div>
-    <div class="field"><button class="primary" type="submit">Save</button></div>
+    <div class="formsection">
+      <div class="heading">Item</div>
+      <div class="field"><label for="f-name">Name</label><input id="f-name" name="name" required autofocus spellcheck="false" placeholder="e.g. GitHub"></div>
+      <div class="field"><label for="f-cat">Category</label>
+        <select id="f-cat" name="category">
+          <option value="login">Login</option>
+          <option value="bank">Bank</option>
+          <option value="credit_card">Credit card</option>
+          <option value="brokerage">Brokerage</option>
+          <option value="crypto">Crypto</option>
+          <option value="other">Other</option>
+        </select></div>
+    </div>
+    <div class="formsection">
+      <div class="heading">Credentials</div>
+      <div class="field"><label for="f-user">Username</label><input id="f-user" name="username" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="pwfield">Password</label>
+        <div class="inline">
+          <input name="password" id="pwfield" class="mono" autocomplete="off" spellcheck="false">
+          <button class="btn" type="button" hx-get="/generate?length=24&symbols=true" hx-target="#pwfield" hx-swap="outerHTML"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>Generate</button>
+        </div></div>
+      <div class="field"><label for="f-totp">TOTP secret</label><input id="f-totp" name="totp_secret" class="mono" autocomplete="off" spellcheck="false"><span class="hint">Base32 setup key from the service, if it offers 2FA.</span></div>
+    </div>
+    <div class="formsection">
+      <div class="heading">Details</div>
+      <div class="field"><label for="f-url">Website</label><input id="f-url" name="url" type="url" placeholder="https://…" spellcheck="false"></div>
+      <div class="field"><label for="f-notes">Notes</label><textarea id="f-notes" name="notes"></textarea></div>
+    </div>
+    <div class="form-actions"><button class="btn primary" type="submit">Save item</button><a class="btn ghost" href="/">Cancel</a></div>
   </form>
 </main>
 {% endblock %}

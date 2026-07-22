@@ -1,19 +1,18 @@
 {% extends "base.html" %}
 {% block body %}
-<div class="topbar">
-  <span class="brand">pwvault</span>
-  <span class="muted">{{ user }} · <a href="/new">+ new</a> ·
-    <form method="post" action="/logout" style="display:inline">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button class="iconbtn" type="submit">lock</button>
-    </form>
-  </span>
-</div>
+{% include "_topbar.html" %}
 <main>
-  <div class="searchbar">
-    <input name="q" placeholder="search…" hx-get="/search" hx-target="#rows" hx-trigger="keyup changed delay:150ms" autocomplete="off">
+  <div class="page-head">
+    <div>
+      <h1>All items</h1>
+      <div class="sub">{{ entries.len() }} item{% if entries.len() != 1 %}s{% endif %} in your vault</div>
+    </div>
   </div>
-  <div id="rows">
+  <div class="searchbar">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    <input name="q" type="search" placeholder="Search vault…" hx-get="/search" hx-target="#rows" hx-trigger="input changed delay:150ms" autocomplete="off" spellcheck="false" aria-label="Search vault">
+  </div>
+  <div id="rows" class="panel">
     {% include "_rows.html" %}
   </div>
 </main>
