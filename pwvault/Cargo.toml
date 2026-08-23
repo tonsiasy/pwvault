@@ -1,7 +1,0 @@
-[workspace]
-resolver = "2"
-members = ["core", "protocol", "backup", "daemon", "cli"]
-
-[workspace.package]
-edition = "2021"
-license = "MIT"
