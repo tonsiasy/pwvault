@@ -23,8 +23,8 @@ fi
 
 # 2. Build + install both binaries into ~/.cargo/bin.
 echo "==> cargo install (first run compiles the whole tree; can take a few minutes)"
-cargo install --path pwvault/daemon --locked --force
-cargo install --path pwvault/cli --locked --force
+cargo install --path daemon --locked --force
+cargo install --path cli --locked --force
 
 # 3. Ensure the vault dir exists so the service's ReadWritePaths= resolves.
 mkdir -p "$HOME/.config/pwvault"

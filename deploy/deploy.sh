@@ -4,19 +4,17 @@
 set -euo pipefail
 
 PI="${PWVAULT_PI:-pi-hc}"
-REMOTE_DIR="workspace/tauri-pw-manager"   # relative to the Pi user's home
+REMOTE_DIR="workspace/pwvault"   # relative to the Pi user's home
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "==> ensuring remote dir ~/$REMOTE_DIR on $PI"
 ssh "$PI" "mkdir -p ~/$REMOTE_DIR"
 
-echo "==> rsync $root/ -> $PI:~/$REMOTE_DIR/ (excluding target/.git/node_modules)"
+echo "==> rsync $root/ -> $PI:~/$REMOTE_DIR/ (excluding target/.git)"
 rsync -az --delete \
   --exclude target \
   --exclude .git \
-  --exclude node_modules \
-  --exclude ui/build \
   "$root"/ "$PI:$REMOTE_DIR/"
 
 echo "==> building + installing on $PI"
