@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-23-pwvault-repo-independence-design.md`
 
+**Status:** 已完成 2026-08-23。新仓库 https://github.com/tonsiasy/pwvault（`isFork:false`，261 条历史），旧仓库已归档，Pi 已切换到 `~/workspace/pwvault/` 并删除旧目录。
+
 ---
 
 ## 文件结构
@@ -60,7 +62,7 @@
 
 **Files:** 无改动，只做只读验证
 
-- [ ] **Step 1: 确认工作区干净**
+- [x] **Step 1: 确认工作区干净**
 
 ```bash
 cd /Users/wangtong/workspace/tauri-pw-manager
@@ -69,7 +71,7 @@ git status --porcelain
 
 预期：只有 `?? .wrangler/`。如果有其他未提交改动，先停下来问用户。
 
-- [ ] **Step 2: 记录基线 commit 数**
+- [x] **Step 2: 记录基线 commit 数**
 
 ```bash
 git log --oneline | wc -l
@@ -77,7 +79,7 @@ git log --oneline | wc -l
 
 预期：`251`。记下这个数字，Task 6 要用它验证历史完整。
 
-- [ ] **Step 3: 确认当前代码能构建、测试全绿**
+- [x] **Step 3: 确认当前代码能构建、测试全绿**
 
 ```bash
 cd pwvault && cargo build --release 2>&1 | tail -5 && cargo test 2>&1 | tail -20
@@ -85,7 +87,7 @@ cd pwvault && cargo build --release 2>&1 | tail -5 && cargo test 2>&1 | tail -20
 
 预期：`Finished` + 所有 test 结果为 `ok`。如果这里就是红的，先停下来 —— 不要在坏基线上做重构。
 
-- [ ] **Step 4: 确认 Pi 上金库数据的真实位置**
+- [x] **Step 4: 确认 Pi 上金库数据的真实位置**
 
 ```bash
 ssh pi-hc 'ls -la ~/.config/pwvault/ && ls ~/.config/pwvault/users/ 2>/dev/null'
@@ -93,7 +95,7 @@ ssh pi-hc 'ls -la ~/.config/pwvault/ && ls ~/.config/pwvault/users/ 2>/dev/null'
 
 预期：看到 `users/` 目录且其中有用户名子目录。**必须实测，不得假设。** 如果目录不存在或为空，停下来问用户 —— 说明金库不在预期位置，迁移前提不成立。
 
-- [ ] **Step 5: 确认 Pi 服务当前状态**
+- [x] **Step 5: 确认 Pi 服务当前状态**
 
 ```bash
 ssh pi-hc 'systemctl --user status pwvaultd.service --no-pager | head -20; ls ~/workspace/'
@@ -101,7 +103,7 @@ ssh pi-hc 'systemctl --user status pwvaultd.service --no-pager | head -20; ls ~/
 
 预期：service 为 `active (running)`；`~/workspace/` 下有 `tauri-pw-manager`。记下这两条作为回滚参照。
 
-- [ ] **Step 6: 确认最近一次 R2 自动备份成功**
+- [x] **Step 6: 确认最近一次 R2 自动备份成功**
 
 ```bash
 ssh pi-hc 'journalctl --user -u pwvaultd --since "48 hours ago" --no-pager | grep -i backup | tail -10'
@@ -118,7 +120,7 @@ ssh pi-hc 'journalctl --user -u pwvaultd --since "48 hours ago" --no-pager | gre
 - Move: `pwvault/{Cargo.toml,core,protocol,backup,daemon,cli,README.md,DEPLOY.md}` → 仓库根
 - Modify: `.gitignore`
 
-- [ ] **Step 1: 删除 Tauri 桌面端的所有跟踪文件**
+- [x] **Step 1: 删除 Tauri 桌面端的所有跟踪文件**
 
 ```bash
 cd /Users/wangtong/workspace/tauri-pw-manager
@@ -129,7 +131,7 @@ git rm --quiet Cargo.toml Tauri.toml .taurignore build.rs \
 git rm -r --quiet pwvault/dist
 ```
 
-- [ ] **Step 2: 验证只剩预期文件**
+- [x] **Step 2: 验证只剩预期文件**
 
 ```bash
 git ls-files | grep -v '^pwvault/' | grep -v '^docs/'
@@ -149,14 +151,14 @@ deploy/systemd/pwvaultd.socket
 
 （`deploy/` 下 4 个文件 + 根目录 3 个文件。如果多出 `Cargo.toml`、`package.json` 等，说明 Step 1 有遗漏。）
 
-- [ ] **Step 3: 把 pwvault 内容上移到根**
+- [x] **Step 3: 把 pwvault 内容上移到根**
 
 ```bash
 git mv pwvault/Cargo.toml pwvault/README.md pwvault/DEPLOY.md .
 git mv pwvault/core pwvault/protocol pwvault/backup pwvault/daemon pwvault/cli .
 ```
 
-- [ ] **Step 4: 移动未跟踪的 Cargo.lock，清理残留目录**
+- [x] **Step 4: 移动未跟踪的 Cargo.lock，清理残留目录**
 
 ```bash
 mv pwvault/Cargo.lock Cargo.lock
@@ -166,13 +168,13 @@ ls -A | grep -v '^\.git$'
 
 预期：不再有 `pwvault` 和 `target` 目录。剩下的应是 `.claude .gitignore .wrangler CLAUDE.md Cargo.lock Cargo.toml DEPLOY.md LICENSE README.md backup cli core daemon deploy docs node_modules protocol`（`node_modules` 是未跟踪残留，下一步删）。
 
-- [ ] **Step 5: 删除前端残留**
+- [x] **Step 5: 删除前端残留**
 
 ```bash
 rm -rf node_modules
 ```
 
-- [ ] **Step 6: 重写 .gitignore**
+- [x] **Step 6: 重写 .gitignore**
 
 完整替换为：
 
@@ -203,7 +205,7 @@ logs/
 
 关键变化：删掉 `Cargo.lock`（二进制 crate 必须锁定，`pi-install.sh` 用了 `--locked`）、删掉 `dist/`（不再有该目录，且模式过宽）、删掉全部 Tauri/前端条目、新增 `.wrangler/`。
 
-- [ ] **Step 7: 把 Cargo.lock 纳入版本控制**
+- [x] **Step 7: 把 Cargo.lock 纳入版本控制**
 
 ```bash
 git add .gitignore Cargo.lock
@@ -212,7 +214,7 @@ git status --short | grep Cargo.lock
 
 预期：`A  Cargo.lock`。如果没有，说明 `.gitignore` 里 `Cargo.lock` 没删干净。
 
-- [ ] **Step 8: 验证 workspace 在新位置能构建**
+- [x] **Step 8: 验证 workspace 在新位置能构建**
 
 ```bash
 cargo build --release 2>&1 | tail -5
@@ -220,7 +222,7 @@ cargo build --release 2>&1 | tail -5
 
 预期：`Finished `release` profile ...`，且不需要任何路径修正 —— workspace 成员是相对路径 `core`/`cli` 等，上移一层后依然成立。
 
-- [ ] **Step 9: 验证测试全绿**
+- [x] **Step 9: 验证测试全绿**
 
 ```bash
 cargo test 2>&1 | tail -20
@@ -228,7 +230,7 @@ cargo test 2>&1 | tail -20
 
 预期：所有 `test result: ok`，与 Task 1 Step 3 的基线一致。
 
-- [ ] **Step 10: 提交**
+- [x] **Step 10: 提交**
 
 ```bash
 git add -A
@@ -247,7 +249,7 @@ the pwvault workspace to the root."
 - Modify: `deploy/deploy.sh`
 - Modify: `deploy/pi-install.sh`
 
-- [ ] **Step 1: 修改 deploy/deploy.sh**
+- [x] **Step 1: 修改 deploy/deploy.sh**
 
 把第 7 行：
 
@@ -270,7 +272,7 @@ rsync -az --delete \
   "$root"/ "$PI:$REMOTE_DIR/"
 ```
 
-- [ ] **Step 2: 修改 deploy/pi-install.sh**
+- [x] **Step 2: 修改 deploy/pi-install.sh**
 
 把这两行：
 
@@ -286,7 +288,7 @@ cargo install --path daemon --locked --force
 cargo install --path cli --locked --force
 ```
 
-- [ ] **Step 3: 验证脚本里不再有旧路径**
+- [x] **Step 3: 验证脚本里不再有旧路径**
 
 ```bash
 grep -rn "tauri-pw-manager\|pwvault/daemon\|pwvault/cli\|ui/build" deploy/
@@ -294,7 +296,7 @@ grep -rn "tauri-pw-manager\|pwvault/daemon\|pwvault/cli\|ui/build" deploy/
 
 预期：无输出。
 
-- [ ] **Step 4: 语法检查**
+- [x] **Step 4: 语法检查**
 
 ```bash
 bash -n deploy/deploy.sh && bash -n deploy/pi-install.sh && echo "syntax ok"
@@ -302,7 +304,7 @@ bash -n deploy/deploy.sh && bash -n deploy/pi-install.sh && echo "syntax ok"
 
 预期：`syntax ok`
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add deploy/
@@ -318,7 +320,7 @@ git commit -m "chore(deploy): point scripts at the new repo-root layout"
 - Modify: `README.md`
 - Rewrite: `CLAUDE.md`
 
-- [ ] **Step 1: LICENSE 加第二行 copyright**
+- [x] **Step 1: LICENSE 加第二行 copyright**
 
 把：
 
@@ -335,7 +337,7 @@ Copyright (c) 2026 Wang Tong
 
 其余 MIT 条款一字不改。
 
-- [ ] **Step 2: README.md 首行改名并加 origin 说明**
+- [x] **Step 2: README.md 首行改名并加 origin 说明**
 
 首行由 `# pwvault (SP1)` 改为 `# pwvault`。
 
@@ -350,7 +352,7 @@ a web UI, and no Tauri. The original MIT license and copyright are retained in
 `LICENSE`; `pw migrate` can still import a vault from the original `.pwdb` format.
 ```
 
-- [ ] **Step 3: DEPLOY.md 更新远端路径**
+- [x] **Step 3: DEPLOY.md 更新远端路径**
 
 把这句：
 
@@ -382,7 +384,7 @@ backs up every vault daily and keeps the newest 30. Adjust those values and
 redeploy to change the schedule, or run `pw --user <name> backup` manually.
 ```
 
-- [ ] **Step 4: 用以下内容整体替换 CLAUDE.md**
+- [x] **Step 4: 用以下内容整体替换 CLAUDE.md**
 
 ```markdown
 # CLAUDE.md
@@ -461,7 +463,7 @@ Specs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`,
 numbered SP1–SP7.
 ```
 
-- [ ] **Step 5: 验证残留引用只剩数据路径**
+- [x] **Step 5: 验证残留引用只剩数据路径**
 
 ```bash
 grep -rn "tauri-pw-manager" --exclude-dir=.git --exclude-dir=target --exclude-dir=docs .
@@ -483,7 +485,7 @@ grep -n "Tauri PW Manager" core/src/migrate.rs
 
 如果出现其他位置，逐个改掉。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 ```bash
 git add LICENSE README.md DEPLOY.md CLAUDE.md
@@ -496,7 +498,7 @@ git commit -m "docs: rename project to pwvault, rewrite CLAUDE.md, credit upstre
 
 **Files:** 无改动，只做只读扫描（新仓库是 public，这一步必须在 push 之前完成）
 
-- [ ] **Step 1: 扫描常见凭据模式**
+- [x] **Step 1: 扫描常见凭据模式**
 
 ```bash
 git grep -nIE '(AKIA|ASIA)[A-Z0-9]{16}|aws_secret|secret_access_key|-----BEGIN [A-Z ]*PRIVATE KEY-----|AGE-SECRET-KEY-1|xox[baprs]-|ghp_[A-Za-z0-9]{36}|password\s*=\s*["'"'"'][^"'"'"']{6,}' -- . ':!docs' || echo "no credential patterns found"
@@ -504,7 +506,7 @@ git grep -nIE '(AKIA|ASIA)[A-Z0-9]{16}|aws_secret|secret_access_key|-----BEGIN [
 
 预期：`no credential patterns found`。任何命中都要人工确认 —— 测试固件里的假密码可以保留，真实凭据必须移除并轮换。
 
-- [ ] **Step 2: 确认备份配置从未被提交**
+- [x] **Step 2: 确认备份配置从未被提交**
 
 ```bash
 git log --all --oneline -- '*backup.toml' '*.env' '*credentials*' | head
@@ -512,7 +514,7 @@ git log --all --oneline -- '*backup.toml' '*.env' '*credentials*' | head
 
 预期：无输出。若有命中，说明历史里有凭据，必须先轮换 R2 密钥，并停下来与用户讨论是否改用 private 仓库。
 
-- [ ] **Step 3: 检查历史里是否混入过金库文件**
+- [x] **Step 3: 检查历史里是否混入过金库文件**
 
 ```bash
 git log --all --oneline -- '*.pwdb' '*.age' '*/users/*' | head
@@ -520,7 +522,7 @@ git log --all --oneline -- '*.pwdb' '*.age' '*/users/*' | head
 
 预期：无输出。
 
-- [ ] **Step 4: 人工确认可公开的主机信息**
+- [x] **Step 4: 人工确认可公开的主机信息**
 
 ```bash
 grep -rn "pi-hc" --exclude-dir=.git --exclude-dir=target .
@@ -528,7 +530,7 @@ grep -rn "pi-hc" --exclude-dir=.git --exclude-dir=target .
 
 预期：只出现在 `deploy/deploy.sh` 的默认值和文档示例中。`pi-hc` 是本地 SSH 别名，不暴露真实主机名或 IP —— 可以公开。若发现真实 IP 或域名，替换为占位符。
 
-- [ ] **Step 5: 记录扫描结果**
+- [x] **Step 5: 记录扫描结果**
 
 把四步的实际输出贴给用户确认后再进入 Task 6。**扫描未通过不得 push 到 public 仓库。**
 
@@ -538,7 +540,7 @@ grep -rn "pi-hc" --exclude-dir=.git --exclude-dir=target .
 
 **Files:** 无本地文件改动，只操作 git remote 和 GitHub
 
-- [ ] **Step 1: 创建空的 public 仓库**
+- [x] **Step 1: 创建空的 public 仓库**
 
 ```bash
 gh repo create tonsiasy/pwvault --public \
@@ -547,7 +549,7 @@ gh repo create tonsiasy/pwvault --public \
 
 预期：输出新仓库 URL。**不要**加 `--source`/`--push`/`--clone` —— 我们要手动推，且必须是空仓库（有初始 commit 会导致 push 冲突）。
 
-- [ ] **Step 2: 确认新仓库不是 fork**
+- [x] **Step 2: 确认新仓库不是 fork**
 
 ```bash
 gh repo view tonsiasy/pwvault --json isFork,isPrivate,name
@@ -555,7 +557,7 @@ gh repo view tonsiasy/pwvault --json isFork,isPrivate,name
 
 预期：`{"isFork":false,"isPrivate":false,"name":"pwvault"}`
 
-- [ ] **Step 3: 把旧 remote 改名保留，指向新仓库**
+- [x] **Step 3: 把旧 remote 改名保留，指向新仓库**
 
 ```bash
 git remote rename origin old-origin
@@ -565,7 +567,7 @@ git remote -v
 
 预期：看到 `old-origin` 指向 `tauri-pw-manager`、`origin` 指向 `pwvault`。保留 `old-origin` 是回滚通道。
 
-- [ ] **Step 4: 推送完整历史**
+- [x] **Step 4: 推送完整历史**
 
 ```bash
 git push -u origin main
@@ -573,7 +575,7 @@ git push -u origin main
 
 预期：推送成功，`branch 'main' set up to track 'origin/main'`。
 
-- [ ] **Step 5: 验证历史完整且无 fork 徽章**
+- [x] **Step 5: 验证历史完整且无 fork 徽章**
 
 ```bash
 gh repo view tonsiasy/pwvault --json isFork,parent
@@ -583,7 +585,7 @@ git log --oneline | wc -l
 
 预期：`isFork` 为 `false`、`parent` 为 `null`；commit 数 ≥ 251（Task 1 Step 2 的基线 + 本次新增的 4 个 commit，约 255）。
 
-- [ ] **Step 6: 目视确认页面**
+- [x] **Step 6: 目视确认页面**
 
 打开 `https://github.com/tonsiasy/pwvault`，确认标题下方**没有** `forked from AxlLind/tauri-pw-manager` 字样。
 
@@ -593,7 +595,7 @@ git log --oneline | wc -l
 
 **Files:** 无仓库改动，操作远端
 
-- [ ] **Step 1: 部署到 Pi 的新目录**
+- [x] **Step 1: 部署到 Pi 的新目录**
 
 ```bash
 PWVAULT_PI=pi-hc ./deploy/deploy.sh
@@ -609,7 +611,7 @@ ssh pi-hc 'systemctl --user status pwvaultd --no-pager'
 
 （注意：`journalctl --user` 在 `pi-hc` 上不可用 —— `wangtong` 不在 `systemd-journal` 组，见 Task 1 实测。用 `systemctl status` 看最近日志行。）
 
-- [ ] **Step 2: 验证 CLI 能读到金库**
+- [x] **Step 2: 验证 CLI 能读到金库**
 
 ```bash
 ssh pi-hc '~/.cargo/bin/pw users'
@@ -617,7 +619,7 @@ ssh pi-hc '~/.cargo/bin/pw users'
 
 预期：列出用户名（与 Task 1 Step 4 看到的 `users/` 子目录一致）。
 
-- [ ] **Step 3: 验证解锁与条目读取**
+- [x] **Step 3: 验证解锁与条目读取**
 
 ```bash
 ssh -t pi-hc '~/.cargo/bin/pw --user wangtong list'
@@ -625,7 +627,7 @@ ssh -t pi-hc '~/.cargo/bin/pw --user wangtong list'
 
 预期：提示输入主密码后列出条目。条目数应与迁移前一致 —— 这是数据完好的直接证据。
 
-- [ ] **Step 4: 验证 Web UI**
+- [x] **Step 4: 验证 Web UI**
 
 ```bash
 ssh -L 7177:localhost:7177 pi-hc
@@ -633,7 +635,7 @@ ssh -L 7177:localhost:7177 pi-hc
 
 在浏览器打开 `http://localhost:7177`，用用户名 + 主密码登录，确认条目列表正常渲染、能展开查看某一条的密码字段。
 
-- [ ] **Step 5: 验证自动备份配置仍然生效**
+- [x] **Step 5: 验证自动备份配置仍然生效**
 
 ```bash
 ssh pi-hc 'systemctl --user show pwvaultd.service -p Environment --no-pager'
@@ -641,7 +643,7 @@ ssh pi-hc 'systemctl --user show pwvaultd.service -p Environment --no-pager'
 
 预期：包含 `PWVAULT_BACKUP_INTERVAL_SECS=86400` 和 `PWVAULT_BACKUP_KEEP=30`。
 
-- [ ] **Step 6: 手动触发一次备份，确认 R2 通路正常**
+- [x] **Step 6: 手动触发一次备份，确认 R2 通路正常**
 
 ```bash
 ssh -t pi-hc '~/.cargo/bin/pw --user wangtong backup'
@@ -649,7 +651,7 @@ ssh -t pi-hc '~/.cargo/bin/pw --user wangtong backup'
 
 预期：备份成功并打印远端对象名。这一步确认新部署没有破坏 R2 凭据读取路径。
 
-- [ ] **Step 7: 全部验证通过后，删除 Pi 上的旧目录**
+- [x] **Step 7: 全部验证通过后，删除 Pi 上的旧目录**
 
 **只有 Step 1–6 全绿才执行这一步。**
 
@@ -663,7 +665,7 @@ ssh pi-hc 'ls ~/workspace/ && rm -rf ~/workspace/tauri-pw-manager && ls ~/worksp
 
 ## Task 8: 收尾
 
-- [ ] **Step 1: 把本地目录改名（可选但推荐，避免路径继续叫旧名）**
+- [x] **Step 1: 把本地目录改名（可选但推荐，避免路径继续叫旧名）**
 
 ```bash
 cd ~
@@ -673,7 +675,7 @@ cd workspace/pwvault && git status --short
 
 预期：git 正常工作（`.git` 是相对的，改名无影响）。之后所有会话都在新路径下工作。
 
-- [ ] **Step 2: 归档旧 GitHub 仓库并加指向说明**
+- [x] **Step 2: 归档旧 GitHub 仓库并加指向说明**
 
 ```bash
 gh repo edit tonsiasy/tauri-pw-manager \
@@ -683,7 +685,7 @@ gh repo archive tonsiasy/tauri-pw-manager --yes
 
 预期：旧仓库变为只读归档，描述指向新仓库。**归档而非删除** —— 保留回滚通道和任何外部链接。
 
-- [ ] **Step 3: 移除本地的旧 remote**
+- [x] **Step 3: 移除本地的旧 remote**
 
 ```bash
 git remote remove old-origin
@@ -692,7 +694,7 @@ git remote -v
 
 预期：只剩 `origin` 指向 `pwvault`。（归档后 `old-origin` 已不可推送，保留无意义。）
 
-- [ ] **Step 4: 逐条核对验收标准**
+- [x] **Step 4: 逐条核对验收标准**
 
 ```bash
 gh repo view tonsiasy/pwvault --json isFork          # false
@@ -705,7 +707,7 @@ head -4 LICENSE                                      # 两行 copyright
 ssh pi-hc '~/.cargo/bin/pw users'                    # 正常返回
 ```
 
-- [ ] **Step 5: 提交计划完成状态**
+- [x] **Step 5: 提交计划完成状态**
 
 ```bash
 git add docs/superpowers/plans/2026-08-23-pwvault-repo-independence.md
