@@ -4,128 +4,75 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-A desktop password manager built with Tauri, featuring a Rust backend and React/TypeScript frontend. The application uses strong cryptography to protect user credentials with a master password-based encryption scheme.
+pwvault is a headless-first password manager: a Rust `core` library, a `pw` CLI, and
+a `pwvaultd` session daemon that also serves a local web UI. It runs as a systemd
+`--user` service on a Raspberry Pi, with scheduled encrypted backups to Cloudflare R2.
+
+There is no desktop GUI. The project started as a fork of a Tauri app; that app was
+removed in SP7 and the current code shares no implementation with it.
 
 ## Development Commands
 
 ```bash
-# Initial setup
-pnpm run setup         # Installs tauri-cli and frontend dependencies
+cargo build --release   # builds the whole workspace
+cargo test              # run all tests
+cargo run -p pwvault-cli -- --help
 
-# Development
-cargo tauri dev        # Run app in development mode (starts both Vite dev server and Tauri)
-pnpm run tauri:dev     # Same as above (npm script alias)
-pnpm run dev           # Run only the Vite dev server (port 3000)
-
-# Building
-cargo tauri build      # Build release version with platform-specific installers
-pnpm run tauri:build   # Same as above (npm script alias)
-pnpm run build         # Build only the frontend (outputs to ui/build/)
-
-# Build specific formats (see BUILD.md for details)
-cargo tauri build --bundles dmg      # macOS DMG only
-cargo tauri build --bundles msi      # Windows MSI only
-cargo tauri build --bundles deb      # Linux DEB only
-cargo tauri build --bundles appimage # Linux AppImage only
-
-# Testing
-cargo test             # Run Rust unit tests
+./deploy/deploy.sh      # rsync + build + install on the Pi (PWVAULT_PI=pi-hc)
 ```
 
-## Build Output
+## Workspace Layout
 
-After running `cargo tauri build`, installers are located in:
-```
-src-tauri/target/release/bundle/
-├── dmg/           # macOS .dmg installer
-├── macos/         # macOS .app bundle
-├── msi/           # Windows .msi installer
-├── nsis/          # Windows NSIS .exe installer
-├── deb/           # Linux .deb package
-└── appimage/      # Linux .AppImage
-```
+| Crate | Path | Responsibility |
+|---|---|---|
+| `pwvault-core` | `core/` | age X25519 crypto, vault model, entry storage, TOTP, password generation, `.pwdb` migration |
+| `pwvault-protocol` | `protocol/` | Length-prefixed frame protocol and request/response messages between CLI and daemon |
+| `pwvault-backup` | `backup/` | Cloudflare R2 (S3-compatible) backup client |
+| `pwvaultd` | `daemon/` | Session daemon: unix socket server, session lifetime, idle lock, scheduled auto-backup, htmx web UI |
+| `pwvault-cli` | `cli/` | The `pw` binary — talks to the daemon, falls back to direct vault access |
 
-See BUILD.md for detailed build instructions and platform-specific requirements.
+## Cryptography
 
-## Cryptography Architecture
+- Vault entries are encrypted with **age** (X25519 recipients), not a hand-rolled scheme.
+- The master password unlocks an age identity; the identity decrypts the vault.
+- An optional recovery identity can be generated at `pw init --recovery`.
+- `core/src/migrate.rs` performs a one-way import of the legacy `.pwdb` format
+  (PBKDF2 + AES-256-GCM). The source path is passed in via `pw migrate --from`,
+  typically `~/.config/tauri-pw-manager/<name>.pwdb`.
+- **Never change `AAD_MESSAGE` in `core/src/migrate.rs`.** The literal
+  `b"Tauri PW Manager v0.0.1"` is the AES-GCM additional authenticated data baked
+  into every existing legacy vault file. Renaming it breaks migration for all of
+  them. It is a wire-format constant, not a branding string.
 
-The application implements a layered encryption scheme:
+## Data Locations
 
-1. **Master Key Derivation**: User password + username → PBKDF2-HMAC-SHA256 (100k iterations) → 32-byte master key
-2. **Data Encryption Key (DEK)**: Random 32-byte key generated per user account
-3. **Key Encryption**: DEK encrypted with master key using AES-256-CTR
-4. **Database Encryption**: Credentials database encrypted with DEK using AES-256-GCM with authentication
+- Vaults: `~/.config/pwvault/users/<name>/`
+- Backup config: `~/.config/pwvault/backup.toml` (R2 credentials — never commit)
+- Daemon socket: `$XDG_RUNTIME_DIR/pwvault/pwvaultd.sock`
+- Web UI: `127.0.0.1:7177`, loopback only, reached over an SSH tunnel
 
-**File Structure** (`.pwdb` files stored in `~/.config/tauri-pw-manager/` or `%APPDATA%\tauri-pw-manager\`):
-- Bytes 0-15: Nonce for key encryption (16 bytes)
-- Bytes 16-47: Encrypted DEK (32 bytes)
-- Bytes 48+: Encrypted credentials database (IV: 12 bytes, Tag: 16 bytes, Data: variable)
+## Deployment
 
-See `src/cryptography.rs` for implementation details and the `EncryptedBlob` type.
+`deploy/deploy.sh` rsyncs the repo to `~/workspace/pwvault/` on the Pi and runs
+`deploy/pi-install.sh` there, which `cargo install`s both binaries into `~/.cargo/bin`
+and installs the systemd user units from `deploy/systemd/`. Both scripts are
+idempotent and never touch vault data. See `DEPLOY.md`.
 
-## Code Architecture
+The systemd units use `%h`-relative paths, so they are independent of where the
+repo lives.
 
-### Backend (Rust)
+Note: `journalctl --user` does not work on the Pi (the user is not in the
+`systemd-journal` group). Use `systemctl --user status pwvaultd` to read recent
+log lines.
 
-**Core modules:**
-- `src/main.rs` - Tauri commands, session state management, and app entry point
-- `src/cryptography.rs` - All cryptographic operations (PBKDF2, AES-GCM, AES-CTR, password generation)
-- `src/database.rs` - `CredentialsDatabase` type and operations
-- `src/error.rs` - Error types serialized to JSON for frontend consumption
-- `src/logs.rs` - Structured logging with custom macros (`debug!`, `info!`, `error!`)
+## Constraints
 
-**Session Management:**
-The `UserSession` struct (in `main.rs`) maintains the logged-in user's state:
-- Encrypted database file path
-- Decrypted DEK (held in memory only while logged in)
-- Loaded credentials database
-- Wrapped in `Mutex<Option<UserSession>>` for thread-safe access
+- The daemon binds loopback only and refuses non-loopback addresses.
+- `cargo install --locked` is used on the Pi, so `Cargo.lock` **must stay tracked**.
+- No secrets in the repo. R2 credentials live in `~/.config/pwvault/backup.toml`.
+- Add tests alongside any change to crypto, vault serialization, or the wire protocol.
 
-**Tauri Commands:**
-All frontend-backend communication uses Tauri commands (marked with `#[tauri::command]`). Key commands include:
-- `create_account`, `login`, `logout`
-- `add_credentials`, `remove_credentials`, `fetch_credentials`, `get_credentials_info`
-- `generate_password`, `copy_to_clipboard`
-- `window_close`, `window_minimize`, `window_toggle_fullscreen`
+## Planning Docs
 
-### Frontend (React/TypeScript)
-
-**Structure:**
-- `ui/main.tsx` - App root, theme, page navigation, Material-UI setup
-- `ui/backend.tsx` - Type-safe wrappers for all Tauri invoke calls
-- `ui/LoginPage.tsx`, `ui/SignUpPage.tsx`, `ui/StartPage.tsx`, `ui/AddPage.tsx` - Page components
-- `ui/utils.tsx` - Shared utilities and contexts
-
-**Navigation:**
-Page flow is managed in `main.tsx` with a state-based router:
-- login → signup (account creation)
-- login → start (after successful login, shows credentials list)
-- start → add (add new credential entry)
-
-**Backend Integration:**
-All backend calls in `backend.tsx` return `{ ok: true, value: T } | { ok: false, error: string }` for consistent error handling.
-
-## Important Constraints
-
-- `#![forbid(unsafe_code)]` - No unsafe Rust code allowed
-- Custom window decorations (`decorations: false` in Tauri.toml) - titlebar is custom React component
-- No network calls - fully offline password manager
-- Logs are automatically cleaned after 3 days (see `logs.rs:remove_old`)
-- Password generation uses cryptographically secure randomness with modulo bias mitigation
-
-## Configuration Files
-
-- `Tauri.toml` - Tauri configuration (uses TOML format, not deprecated JSON)
-- `Cargo.toml` - Rust dependencies (note: requires OpenSSL)
-- `package.json` - Frontend dependencies (uses pnpm, Volta for Node version management)
-- `vite.config.ts` - Frontend build config (root: `./ui`, port: 3000)
-
-## Testing
-
-Tests are written using Rust's built-in test framework. Existing tests cover:
-- Encryption/decryption roundtrips (`cryptography.rs`)
-- Binary serialization (`EncryptedBlob::from_bytes`)
-- Password generation correctness
-- Log file rotation logic
-
-When adding cryptographic features, always add corresponding tests.
+Specs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`,
+numbered SP1–SP7.

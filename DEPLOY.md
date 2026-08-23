@@ -9,7 +9,7 @@ From this repo on your dev machine:
 
     PWVAULT_PI=pi-hc ./deploy/deploy.sh
 
-This rsyncs the source to `~/workspace/tauri-pw-manager/` on the Pi, installs the
+This rsyncs the source to `~/workspace/pwvault/` on the Pi, installs the
 Rust toolchain on first run, builds and installs `pwvaultd` + `pw` into
 `~/.cargo/bin`, and enables the `pwvaultd` user service — started at boot so the web
 UI is always up, with socket activation so the CLI can also reach it. Re-run it
@@ -70,7 +70,7 @@ Alternatively, create a fresh vault on the Pi: `ssh pi-hc` then
 "Backup / restore" section of README.md. On the Pi, put `backup.toml` at
 `~/.config/pwvault/backup.toml`.
 
-For hands-off backups, let the daemon do it: uncomment the
-`PWVAULT_BACKUP_INTERVAL_SECS`/`PWVAULT_BACKUP_KEEP` lines in
-`deploy/systemd/pwvaultd.service` (e.g. `86400` for daily), redeploy, and `pwvaultd`
-backs up every vault on that interval. Or run `pw --user <name> backup` manually / from cron.
+Hands-off backups are on by default: `deploy/systemd/pwvaultd.service` sets
+`PWVAULT_BACKUP_INTERVAL_SECS=86400` and `PWVAULT_BACKUP_KEEP=30`, so `pwvaultd`
+backs up every vault daily and keeps the newest 30. Adjust those values and
+redeploy to change the schedule, or run `pw --user <name> backup` manually.

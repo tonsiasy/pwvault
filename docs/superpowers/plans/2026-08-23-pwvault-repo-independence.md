@@ -423,9 +423,13 @@ cargo run -p pwvault-cli -- --help
 - Vault entries are encrypted with **age** (X25519 recipients), not a hand-rolled scheme.
 - The master password unlocks an age identity; the identity decrypts the vault.
 - An optional recovery identity can be generated at `pw init --recovery`.
-- `core/src/migrate.rs` reads the legacy `.pwdb` format (PBKDF2 + AES-256-GCM) from
-  `~/.config/tauri-pw-manager/` for one-way import. That path string is real user
-  data on disk — do not "clean it up".
+- `core/src/migrate.rs` performs a one-way import of the legacy `.pwdb` format
+  (PBKDF2 + AES-256-GCM). The source path is passed in via `pw migrate --from`,
+  typically `~/.config/tauri-pw-manager/<name>.pwdb`.
+- **Never change `AAD_MESSAGE` in `core/src/migrate.rs`.** The literal
+  `b"Tauri PW Manager v0.0.1"` is the AES-GCM additional authenticated data baked
+  into every existing legacy vault file. Renaming it breaks migration for all of
+  them. It is a wire-format constant, not a branding string.
 
 ## Data Locations
 
@@ -463,10 +467,19 @@ numbered SP1–SP7.
 grep -rn "tauri-pw-manager" --exclude-dir=.git --exclude-dir=target --exclude-dir=docs .
 ```
 
-预期：只有 3 处，全部是旧数据路径或 origin 说明：
-- `core/src/migrate.rs`（或其测试）中的 `~/.config/tauri-pw-manager/`
-- `README.md` 中 `pw migrate --from ~/.config/tauri-pw-manager/<name>.pwdb` 示例
-- `README.md` Origin 小节里的 GitHub 链接
+预期：只有 2 处，都在 `README.md`，都必须保留：
+- 第 14 行 `pw --user <name> migrate --from ~/.config/tauri-pw-manager/<name>.pwdb` —— 旧金库在磁盘上的真实路径
+- Origin 小节里指向上游仓库的 GitHub 链接
+
+另外单独确认这个**加密常量原样未动**（Task 2 实测确认它在 `migrate.rs`，而非之前 spec 里误写的路径字符串）：
+
+```bash
+grep -n "Tauri PW Manager" core/src/migrate.rs
+```
+
+预期：`18:const AAD_MESSAGE: &[u8] = b"Tauri PW Manager v0.0.1";`
+
+这是旧 `.pwdb` 格式 AES-GCM 的 additional authenticated data，值被写死在已有的加密文件里。**改动它会导致所有旧金库无法迁移。** 无论重命名做到什么程度，这个字符串都不能动。
 
 如果出现其他位置，逐个改掉。
 
@@ -591,8 +604,10 @@ PWVAULT_PI=pi-hc ./deploy/deploy.sh
 若健康检查失败，立刻查看：
 
 ```bash
-ssh pi-hc 'systemctl --user status pwvaultd --no-pager; journalctl --user -u pwvaultd -n 50 --no-pager'
+ssh pi-hc 'systemctl --user status pwvaultd --no-pager'
 ```
+
+（注意：`journalctl --user` 在 `pi-hc` 上不可用 —— `wangtong` 不在 `systemd-journal` 组，见 Task 1 实测。用 `systemctl status` 看最近日志行。）
 
 - [ ] **Step 2: 验证 CLI 能读到金库**
 
