@@ -591,8 +591,10 @@ PWVAULT_PI=pi-hc ./deploy/deploy.sh
 若健康检查失败，立刻查看：
 
 ```bash
-ssh pi-hc 'systemctl --user status pwvaultd --no-pager; journalctl --user -u pwvaultd -n 50 --no-pager'
+ssh pi-hc 'systemctl --user status pwvaultd --no-pager'
 ```
+
+（注意：`journalctl --user` 在 `pi-hc` 上不可用 —— `wangtong` 不在 `systemd-journal` 组，见 Task 1 实测。用 `systemctl status` 看最近日志行。）
 
 - [ ] **Step 2: 验证 CLI 能读到金库**
 
