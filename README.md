@@ -72,7 +72,7 @@ Configure R2 credentials once in `~/.config/pwvault/backup.toml` (chmod 0600):
     account_id = "<cloudflare-account-id>"
     access_key_id = "<r2-token-access-key>"
     secret_access_key = "<r2-token-secret>"
-    bucket = "pwvault-backup"
+    bucket = "<your-r2-bucket>"
 
 Use a **scoped R2 API token** limited to that bucket. Then:
 
