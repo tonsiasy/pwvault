@@ -1,4 +1,4 @@
-# pwvault (SP1)
+# pwvault
 
 Headless-first financial password manager — `core` library + `pw` CLI.
 
@@ -88,3 +88,10 @@ plaintext. The config holds R2 credentials only; keep it out of the vault direct
 `PWVAULT_BACKUP_KEEP`, default 30) and `pwvaultd` backs up every on-disk vault to R2 on
 that interval — no unlock needed (it uploads ciphertext). Unset ⇒ disabled. A missing
 `backup.toml` or an R2 error is logged and skipped; the daemon never crashes.
+
+## Origin
+
+Originally started from [AxlLind/tauri-pw-manager](https://github.com/AxlLind/tauri-pw-manager).
+The current codebase is a rewrite — age X25519 encryption, a headless daemon with
+a web UI, and no Tauri. The original MIT license and copyright are retained in
+`LICENSE`; `pw migrate` can still import a vault from the original `.pwdb` format.
