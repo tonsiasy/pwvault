@@ -135,7 +135,7 @@ git rm -r --quiet pwvault/dist
 git ls-files | grep -v '^pwvault/' | grep -v '^docs/'
 ```
 
-预期输出恰好是这 6 行：
+预期输出恰好是这 7 行：
 
 ```
 .gitignore
@@ -147,7 +147,7 @@ deploy/systemd/pwvaultd.service
 deploy/systemd/pwvaultd.socket
 ```
 
-（`deploy/` 下 4 个文件 + 3 个根文件 = 7 行。如果多出 `Cargo.toml` 等，说明 Step 1 有遗漏。）
+（`deploy/` 下 4 个文件 + 根目录 3 个文件。如果多出 `Cargo.toml`、`package.json` 等，说明 Step 1 有遗漏。）
 
 - [ ] **Step 3: 把 pwvault 内容上移到根**
 
